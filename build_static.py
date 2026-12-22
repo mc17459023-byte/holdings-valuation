@@ -16,6 +16,9 @@ def build() -> None:
 
     client = app_mod.app.test_client()
     overview = client.get("/api/overview").get_json()
+    # Strip share counts before publishing to public GitHub Pages (keep only ticker + % weight)
+    for h in overview.get("holdings", []):
+        h["shares"] = 0
 
     history = {}
     for h in overview["holdings"]:
