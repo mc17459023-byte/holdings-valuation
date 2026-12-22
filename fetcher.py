@@ -283,32 +283,48 @@ def backfill_trailing_pe(ticker: str, years: int = 10) -> int:
     return db.bulk_upsert_valuations(rows)
 
 
+def _first_present(df: pd.DataFrame, col: Any, keys: List[str]) -> Optional[float]:
+    for k in keys:
+        if k in df.index:
+            v = _safe_float(df.loc[k, col])
+            if v is not None:
+                return v
+    return None
+
+
 def fetch_quarterly_financials(ticker: str, use_alphavantage: bool = False) -> int:
-    """Fetch quarterly Revenue, Revenue YoY (%), Gross/Operating/Net Margins (%) and store in SQLite.
-    - When use_alphavantage=True (and ALPHA_VANTAGE_API_KEY is set), fetches up to 28 quarters from
-      Alpha Vantage INCOME_STATEMENT to populate 5+ years of YoY growth and margins.
-    - Also merges any newer quarters from Yahoo Finance quarterly_income_stmt so daily cloud runs
-      automatically pick up new earnings quarters without consuming Alpha Vantage quota.
+    """Fetch quarterly Revenue, Revenue YoY (%), Gross/Operating/Net Margins (%),
+    plus rolling TTM ROIC (%), TTM ROE (%), and ROE/ROIC multiple (x).
+    - When use_alphavantage=True (and ALPHA_VANTAGE_API_KEY is set), fetches Alpha Vantage
+      INCOME_STATEMENT and BALANCE_SHEET for 5+ years of quarterly depth.
+    - Always merges Yahoo Finance quarterly_income_stmt + quarterly_balance_sheet (and annual
+      fallback for older ROIC/ROE if Alpha Vantage quota is unavailable) so daily cloud runs
+      automatically stay fresh with zero API quota usage.
     """
     ticker = ticker.strip().upper()
     records: Dict[str, Dict[str, Any]] = {}
+    bs_by_date: Dict[str, Dict[str, Optional[float]]] = {}
 
-    # Seed from existing DB rows first so YoY calculation always has 4-quarter-ago revenue
+    # Seed from existing DB rows first so historical YoY & ROIC/ROE are preserved
     for existing in db.get_quarterly_financials(ticker, limit=40):
         records[existing["fiscal_date"]] = {
             "fiscal_date": existing["fiscal_date"],
             "revenue": existing.get("revenue"),
-            "gross_profit": None,
             "operating_income": None,
             "net_income": None,
+            "pretax_income": None,
+            "tax_expense": None,
             "gross_margin_pct": existing.get("gross_margin_pct"),
             "operating_margin_pct": existing.get("operating_margin_pct"),
             "net_margin_pct": existing.get("net_margin_pct"),
+            "roic_pct": existing.get("roic_pct"),
+            "roe_pct": existing.get("roe_pct"),
+            "roe_roic_multiple": existing.get("roe_roic_multiple"),
             "currency": existing.get("currency") or "USD",
             "data_source": existing.get("data_source") or "alphavantage",
         }
 
-    # 1. Alpha Vantage INCOME_STATEMENT (20+ years of quarterly filings)
+    # 1. Alpha Vantage INCOME_STATEMENT + BALANCE_SHEET (when requested)
     api_key = os.environ.get("ALPHA_VANTAGE_API_KEY", "").strip()
     if use_alphavantage and api_key:
         try:
@@ -317,8 +333,7 @@ def fetch_quarterly_financials(ticker: str, use_alphavantage: bool = False) -> i
                 params={"function": "INCOME_STATEMENT", "symbol": ticker, "apikey": api_key},
                 timeout=20,
             ).json()
-            qreports = resp.get("quarterlyReports") or []
-            for q in qreports[:28]:
+            for q in (resp.get("quarterlyReports") or [])[:28]:
                 fdate = (q.get("fiscalDateEnding") or "").strip()[:10]
                 if not fdate:
                     continue
@@ -326,15 +341,25 @@ def fetch_quarterly_financials(ticker: str, use_alphavantage: bool = False) -> i
                 gp = _safe_float(q.get("grossProfit"))
                 oi = _safe_float(q.get("operatingIncome"))
                 ni = _safe_float(q.get("netIncome"))
+                pt = _safe_float(q.get("incomeBeforeTax"))
+                tx = _safe_float(q.get("incomeTaxExpense"))
                 ccy = q.get("reportedCurrency") or "USD"
                 if rev is None or rev <= 0:
                     continue
+                prev_r = records.get(fdate, {})
                 records[fdate] = {
                     "fiscal_date": fdate,
                     "revenue": rev,
-                    "gross_margin_pct": round((gp / rev) * 100.0, 1) if gp is not None else None,
-                    "operating_margin_pct": round((oi / rev) * 100.0, 1) if oi is not None else None,
-                    "net_margin_pct": round((ni / rev) * 100.0, 1) if ni is not None else None,
+                    "operating_income": oi,
+                    "net_income": ni,
+                    "pretax_income": pt,
+                    "tax_expense": tx,
+                    "gross_margin_pct": round((gp / rev) * 100.0, 1) if gp is not None else prev_r.get("gross_margin_pct"),
+                    "operating_margin_pct": round((oi / rev) * 100.0, 1) if oi is not None else prev_r.get("operating_margin_pct"),
+                    "net_margin_pct": round((ni / rev) * 100.0, 1) if ni is not None else prev_r.get("net_margin_pct"),
+                    "roic_pct": prev_r.get("roic_pct"),
+                    "roe_pct": prev_r.get("roe_pct"),
+                    "roe_roic_multiple": prev_r.get("roe_roic_multiple"),
                     "currency": ccy,
                     "data_source": "alphavantage",
                 }
@@ -342,37 +367,131 @@ def fetch_quarterly_financials(ticker: str, use_alphavantage: bool = False) -> i
         except Exception:
             pass
 
-    # 2. Merge latest quarters from Yahoo Finance (keeps cloud runs fresh after new earnings)
+        try:
+            bresp = requests.get(
+                "https://www.alphavantage.co/query",
+                params={"function": "BALANCE_SHEET", "symbol": ticker, "apikey": api_key},
+                timeout=20,
+            ).json()
+            for b in (bresp.get("quarterlyReports") or [])[:28]:
+                fdate = (b.get("fiscalDateEnding") or "").strip()[:10]
+                if not fdate:
+                    continue
+                eq = _safe_float(b.get("totalShareholderEquity"))
+                st_debt = _safe_float(b.get("shortTermDebt")) or 0.0
+                lt_debt = _safe_float(b.get("longTermDebtNoncurrent")) or _safe_float(b.get("longTermDebt")) or 0.0
+                s_lt = _safe_float(b.get("shortLongTermDebtTotal"))
+                total_debt = s_lt if s_lt is not None else (st_debt + lt_debt)
+                cash = (
+                    _safe_float(b.get("cashAndShortTermInvestments"))
+                    or _safe_float(b.get("cashAndCashEquivalentsAtCarryingValue"))
+                    or 0.0
+                )
+                bs_by_date[fdate] = {"equity": eq, "debt": total_debt, "cash": cash}
+            time.sleep(1.2)
+        except Exception:
+            pass
+
+    # 2. Merge Yahoo Finance quarterly income statement + quarterly balance sheet (unlimited free)
     try:
         t = yf.Ticker(ticker)
         qi = t.quarterly_income_stmt
+        qbs = t.quarterly_balance_sheet
         ccy = (t.info or {}).get("financialCurrency") or "USD"
+
         if qi is not None and not qi.empty:
             for col in qi.columns:
                 fdate = pd.to_datetime(col).strftime("%Y-%m-%d")
-                # Only add from Yahoo if not already populated by Alpha Vantage (avoids currency mismatch)
-                if fdate in records and records[fdate].get("data_source") == "alphavantage":
-                    continue
-                rev = _safe_float(qi.loc["Total Revenue", col]) if "Total Revenue" in qi.index else None
-                gp = _safe_float(qi.loc["Gross Profit", col]) if "Gross Profit" in qi.index else None
-                oi = _safe_float(qi.loc["Operating Income", col]) if "Operating Income" in qi.index else None
-                ni = _safe_float(qi.loc["Net Income", col]) if "Net Income" in qi.index else None
+                rev = _first_present(qi, col, ["Total Revenue"])
+                gp = _first_present(qi, col, ["Gross Profit"])
+                oi = _first_present(qi, col, ["Operating Income", "EBIT"])
+                ni = _first_present(qi, col, ["Net Income", "Net Income Common Stockholders"])
+                pt = _first_present(qi, col, ["Pretax Income"])
+                tx = _first_present(qi, col, ["Tax Provision"])
                 if rev is None or rev <= 0:
                     continue
+                if fdate in records and records[fdate].get("data_source") == "alphavantage":
+                    # Fill missing operating_income / net_income / tax for ROIC/ROE if needed
+                    if records[fdate].get("operating_income") is None:
+                        records[fdate]["operating_income"] = oi
+                    if records[fdate].get("net_income") is None:
+                        records[fdate]["net_income"] = ni
+                    if records[fdate].get("pretax_income") is None:
+                        records[fdate]["pretax_income"] = pt
+                    if records[fdate].get("tax_expense") is None:
+                        records[fdate]["tax_expense"] = tx
+                    continue
+                prev_r = records.get(fdate, {})
                 records[fdate] = {
                     "fiscal_date": fdate,
                     "revenue": rev,
-                    "gross_margin_pct": round((gp / rev) * 100.0, 1) if gp is not None else None,
-                    "operating_margin_pct": round((oi / rev) * 100.0, 1) if oi is not None else None,
-                    "net_margin_pct": round((ni / rev) * 100.0, 1) if ni is not None else None,
+                    "operating_income": oi,
+                    "net_income": ni,
+                    "pretax_income": pt,
+                    "tax_expense": tx,
+                    "gross_margin_pct": round((gp / rev) * 100.0, 1) if gp is not None else prev_r.get("gross_margin_pct"),
+                    "operating_margin_pct": round((oi / rev) * 100.0, 1) if oi is not None else prev_r.get("operating_margin_pct"),
+                    "net_margin_pct": round((ni / rev) * 100.0, 1) if ni is not None else prev_r.get("net_margin_pct"),
+                    "roic_pct": prev_r.get("roic_pct"),
+                    "roe_pct": prev_r.get("roe_pct"),
+                    "roe_roic_multiple": prev_r.get("roe_roic_multiple"),
                     "currency": ccy,
                     "data_source": "yfinance",
                 }
+
+        if qbs is not None and not qbs.empty:
+            for col in qbs.columns:
+                fdate = pd.to_datetime(col).strftime("%Y-%m-%d")
+                if fdate in bs_by_date:
+                    continue
+                eq = _first_present(qbs, col, ["Stockholders Equity", "Common Stock Equity", "Total Equity Gross Minority Interest"])
+                debt = _first_present(qbs, col, ["Total Debt", "Long Term Debt"]) or 0.0
+                cash = _first_present(qbs, col, ["Cash Cash Equivalents And Short Term Investments", "Cash And Cash Equivalents"]) or 0.0
+                ic_direct = _first_present(qbs, col, ["Invested Capital"])
+                bs_by_date[fdate] = {"equity": eq, "debt": debt, "cash": cash, "invested_capital": ic_direct}
+
+        # Also merge Yahoo annual balance sheet dates (helps backfill 4-5Y ROIC/ROE if AV quota is exhausted)
+        abs_df = t.balance_sheet
+        if abs_df is not None and not abs_df.empty:
+            for col in abs_df.columns:
+                fdate = pd.to_datetime(col).strftime("%Y-%m-%d")
+                if fdate in bs_by_date:
+                    continue
+                eq = _first_present(abs_df, col, ["Stockholders Equity", "Common Stock Equity", "Total Equity Gross Minority Interest"])
+                debt = _first_present(abs_df, col, ["Total Debt", "Long Term Debt"]) or 0.0
+                cash = _first_present(abs_df, col, ["Cash Cash Equivalents And Short Term Investments", "Cash And Cash Equivalents"]) or 0.0
+                ic_direct = _first_present(abs_df, col, ["Invested Capital"])
+                bs_by_date[fdate] = {"equity": eq, "debt": debt, "cash": cash, "invested_capital": ic_direct}
     except Exception:
         pass
 
-    # Compute Revenue YoY (%) using the quarter ~1 year earlier (index i - 4 in sorted order)
+    # Reconstruct quarterly operating_income / net_income from stored margins if raw values are missing
     sorted_dates = sorted(records.keys())
+    for fdate in sorted_dates:
+        rec = records[fdate]
+        rev = rec.get("revenue")
+        if rev and rev > 0:
+            if rec.get("operating_income") is None and rec.get("operating_margin_pct") is not None:
+                rec["operating_income"] = rev * (rec["operating_margin_pct"] / 100.0)
+            if rec.get("net_income") is None and rec.get("net_margin_pct") is not None:
+                rec["net_income"] = rev * (rec["net_margin_pct"] / 100.0)
+
+    def _invested_capital(bs_entry: Optional[Dict[str, Optional[float]]]) -> Optional[float]:
+        if not bs_entry:
+            return None
+        eq = bs_entry.get("equity")
+        debt = bs_entry.get("debt") or 0.0
+        cash = bs_entry.get("cash") or 0.0
+        if eq is not None:
+            ic = eq + debt - cash
+            if ic > 0:
+                return ic
+            # Fallback for net-cash extremes: Equity + Debt
+            if (eq + debt) > 0:
+                return eq + debt
+        return bs_entry.get("invested_capital")
+
+    # Compute Revenue YoY (%) + rolling TTM ROIC (%), TTM ROE (%), and ROE / ROIC multiple
     rows_to_save: List[Dict[str, Any]] = []
     for idx, fdate in enumerate(sorted_dates):
         rec = records[fdate]
@@ -380,12 +499,53 @@ def fetch_quarterly_financials(ticker: str, use_alphavantage: bool = False) -> i
         yoy: Optional[float] = None
         if rev and rev > 0 and idx >= 4:
             prev_date = sorted_dates[idx - 4]
-            # Verify ~1 year apart (between 330 and 400 days) and same currency
             days_diff = (pd.to_datetime(fdate) - pd.to_datetime(prev_date)).days
             prev_rec = records[prev_date]
             prev_rev = prev_rec.get("revenue")
             if 320 <= days_diff <= 410 and prev_rev and prev_rev > 0 and prev_rec.get("currency") == rec.get("currency"):
                 yoy = round(((rev / prev_rev) - 1.0) * 100.0, 1)
+
+        roic_pct = rec.get("roic_pct")
+        roe_pct = rec.get("roe_pct")
+        roe_roic_mult = rec.get("roe_roic_multiple")
+
+        if idx >= 3 and fdate in bs_by_date:
+            window = [records[sorted_dates[j]] for j in range(idx - 3, idx + 1)]
+            # Ensure all 4 quarters share the same reporting currency
+            ccys = {w.get("currency") for w in window}
+            if len(ccys) == 1:
+                ois = [w.get("operating_income") for w in window]
+                nis = [w.get("net_income") for w in window]
+                if all(v is not None for v in ois):
+                    ttm_oi = sum(ois)
+                    # Effective tax rate from TTM tax / pretax, clamped to [0%, 35%], default 21%
+                    pts = [w.get("pretax_income") for w in window]
+                    txs = [w.get("tax_expense") for w in window]
+                    tax_rate = 0.21
+                    if all(v is not None for v in pts) and all(v is not None for v in txs):
+                        ttm_pt = sum(pts)
+                        ttm_tx = sum(txs)
+                        if ttm_pt > 0:
+                            tax_rate = max(0.0, min(0.35, ttm_tx / ttm_pt))
+                    nopat = ttm_oi * (1.0 - tax_rate)
+                    ic_now = _invested_capital(bs_by_date.get(fdate))
+                    ic_prev = _invested_capital(bs_by_date.get(sorted_dates[idx - 4])) if idx >= 4 else None
+                    avg_ic = ((ic_now + ic_prev) / 2.0) if (ic_now and ic_prev and ic_prev > 0) else ic_now
+                    if avg_ic and avg_ic > 0:
+                        roic_pct = round((nopat / avg_ic) * 100.0, 1)
+
+                if all(v is not None for v in nis):
+                    ttm_ni = sum(nis)
+                    eq_now = bs_by_date.get(fdate, {}).get("equity")
+                    eq_prev = bs_by_date.get(sorted_dates[idx - 4], {}).get("equity") if idx >= 4 else None
+                    avg_eq = ((eq_now + eq_prev) / 2.0) if (eq_now and eq_prev and eq_prev > 0) else eq_now
+                    if avg_eq and avg_eq > 0:
+                        roe_pct = round((ttm_ni / avg_eq) * 100.0, 1)
+
+                if roic_pct is not None and roe_pct is not None and roic_pct > 0 and roe_pct > 0:
+                    roe_roic_mult = round(roe_pct / roic_pct, 2)
+                else:
+                    roe_roic_mult = None
 
         rows_to_save.append(
             {
@@ -396,6 +556,9 @@ def fetch_quarterly_financials(ticker: str, use_alphavantage: bool = False) -> i
                 "gross_margin_pct": rec.get("gross_margin_pct"),
                 "operating_margin_pct": rec.get("operating_margin_pct"),
                 "net_margin_pct": rec.get("net_margin_pct"),
+                "roic_pct": roic_pct,
+                "roe_pct": roe_pct,
+                "roe_roic_multiple": roe_roic_mult,
                 "currency": rec.get("currency") or "USD",
                 "data_source": rec.get("data_source") or "alphavantage",
             }

@@ -70,6 +70,9 @@ def init_db() -> None:
                 gross_margin_pct REAL,
                 operating_margin_pct REAL,
                 net_margin_pct REAL,
+                roic_pct REAL,
+                roe_pct REAL,
+                roe_roic_multiple REAL,
                 currency TEXT DEFAULT 'USD',
                 data_source TEXT DEFAULT 'alphavantage',
                 updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
@@ -81,10 +84,15 @@ def init_db() -> None:
             """
         )
 
-        # Migrate existing DBs to add custom_cagr_3y if missing
+        # Migrate existing DBs to add custom_cagr_3y and ROIC/ROE columns if missing
         cols = [r[1] for r in conn.execute("PRAGMA table_info(holdings)").fetchall()]
         if "custom_cagr_3y" not in cols:
             conn.execute("ALTER TABLE holdings ADD COLUMN custom_cagr_3y REAL")
+
+        qcols = [r[1] for r in conn.execute("PRAGMA table_info(quarterly_financials)").fetchall()]
+        for cname in ("roic_pct", "roe_pct", "roe_roic_multiple"):
+            if cname not in qcols:
+                conn.execute(f"ALTER TABLE quarterly_financials ADD COLUMN {cname} REAL")
 
         # Seed default holdings if table is empty
         count = conn.execute("SELECT COUNT(*) FROM holdings").fetchone()[0]
@@ -293,10 +301,12 @@ def bulk_upsert_quarterly_financials(rows: List[Dict[str, Any]]) -> int:
             INSERT INTO quarterly_financials (
                 ticker, fiscal_date, revenue, revenue_yoy_pct,
                 gross_margin_pct, operating_margin_pct, net_margin_pct,
+                roic_pct, roe_pct, roe_roic_multiple,
                 currency, data_source, updated_at
             ) VALUES (
                 :ticker, :fiscal_date, :revenue, :revenue_yoy_pct,
                 :gross_margin_pct, :operating_margin_pct, :net_margin_pct,
+                :roic_pct, :roe_pct, :roe_roic_multiple,
                 :currency, :data_source, CURRENT_TIMESTAMP
             )
             ON CONFLICT(ticker, fiscal_date) DO UPDATE SET
@@ -305,6 +315,9 @@ def bulk_upsert_quarterly_financials(rows: List[Dict[str, Any]]) -> int:
                 gross_margin_pct = COALESCE(excluded.gross_margin_pct, quarterly_financials.gross_margin_pct),
                 operating_margin_pct = COALESCE(excluded.operating_margin_pct, quarterly_financials.operating_margin_pct),
                 net_margin_pct = COALESCE(excluded.net_margin_pct, quarterly_financials.net_margin_pct),
+                roic_pct = COALESCE(excluded.roic_pct, quarterly_financials.roic_pct),
+                roe_pct = COALESCE(excluded.roe_pct, quarterly_financials.roe_pct),
+                roe_roic_multiple = COALESCE(excluded.roe_roic_multiple, quarterly_financials.roe_roic_multiple),
                 currency = COALESCE(excluded.currency, quarterly_financials.currency),
                 data_source = excluded.data_source,
                 updated_at = CURRENT_TIMESTAMP
@@ -320,6 +333,7 @@ def get_quarterly_financials(ticker: str, limit: int = 20) -> List[Dict[str, Any
             """
             SELECT fiscal_date, revenue, revenue_yoy_pct,
                    gross_margin_pct, operating_margin_pct, net_margin_pct,
+                   roic_pct, roe_pct, roe_roic_multiple,
                    currency, data_source
             FROM quarterly_financials
             WHERE ticker = ?

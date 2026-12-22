@@ -131,6 +131,11 @@ def api_overview():
             eff_peg = snap.get("peg_ratio")
             eff_peg_source = snap.get("peg_source")
 
+        q_rows = db.get_quarterly_financials(sym, limit=8)
+        latest_roic = next((r["roic_pct"] for r in reversed(q_rows) if r.get("roic_pct") is not None), None)
+        latest_roe = next((r["roe_pct"] for r in reversed(q_rows) if r.get("roe_pct") is not None), None)
+        latest_mult = next((r["roe_roic_multiple"] for r in reversed(q_rows) if r.get("roe_roic_multiple") is not None), None)
+
         enriched.append(
             {
                 "ticker": sym,
@@ -147,6 +152,9 @@ def api_overview():
                 "trailing_eps": snap.get("trailing_eps"),
                 "forward_eps": snap.get("forward_eps"),
                 "eps_growth_pct": snap.get("eps_growth_pct"),
+                "roic_pct": latest_roic,
+                "roe_pct": latest_roe,
+                "roe_roic_multiple": latest_mult,
                 "median_3y": stats_3y["median"],
                 "percentile_3y": stats_3y["percentile"],
                 "vs_median_pct": stats_3y["vs_median_pct"],
@@ -158,6 +166,8 @@ def api_overview():
     w_fwd_pe = _harmonic_weighted_pe(enriched, "forward_pe")
     w_trl_pe = _harmonic_weighted_pe(enriched, "trailing_pe")
     w_peg = _weighted_avg(enriched, "peg_ratio")
+    w_roic = _weighted_avg(enriched, "roic_pct")
+    w_roe = _weighted_avg(enriched, "roe_pct")
     fwd_ey = round(100.0 / w_fwd_pe, 2) if w_fwd_pe and w_fwd_pe > 0 else None
     total_w = round(sum((h.get("weight") or 0.0) for h in enriched), 1)
 
@@ -169,6 +179,8 @@ def api_overview():
                 "weighted_forward_pe": w_fwd_pe,
                 "weighted_trailing_pe": w_trl_pe,
                 "weighted_peg": w_peg,
+                "weighted_roic_pct": w_roic,
+                "weighted_roe_pct": w_roe,
                 "forward_earnings_yield_pct": fwd_ey,
                 "total_weight_covered": total_w,
                 "holdings_count": len(enriched),
