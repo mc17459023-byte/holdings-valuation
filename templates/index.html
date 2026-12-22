@@ -501,6 +501,7 @@
             <button class="pill active" data-range="1Y">1Y</button>
             <button class="pill" data-range="3Y">3Y</button>
             <button class="pill" data-range="5Y">5Y</button>
+            <button class="pill" data-range="10Y">10Y</button>
             <button class="pill" data-range="ALL">All</button>
           </div>
           <div class="date-range-inline" title="Optional custom date window">
@@ -716,6 +717,7 @@
       if (rng === "1Y") { d.setDate(d.getDate() - 366); return fmt(d); }
       if (rng === "3Y") { d.setDate(d.getDate() - 1096); return fmt(d); }
       if (rng === "5Y") { d.setDate(d.getDate() - 1827); return fmt(d); }
+      if (rng === "10Y") { d.setDate(d.getDate() - 3653); return fmt(d); }
       return null;
     }
 
@@ -970,7 +972,7 @@
         multiStripEl.style.display = "none";
         bandsCtrl.style.display = "inline-flex";
         legendEl.innerHTML = `
-          <span><span class="legend-dot" style="background:#3b5bdb;"></span>Trailing P/E (Non-GAAP TTM, 5Y)</span>
+          <span><span class="legend-dot" style="background:#3b5bdb;"></span>Trailing P/E (Non-GAAP TTM, up to 10Y)</span>
           <span><span class="legend-dot" style="background:#d97706;"></span>Forward P/E (Non-GAAP +1y consensus)</span>
           <span><span class="legend-dot" style="background:#94a3b8;"></span>Historical Median</span>
         `;
