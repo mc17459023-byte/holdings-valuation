@@ -1377,6 +1377,30 @@
       renderTable();
     }
 
+    function makeBarLabelPlugin(formatter) {
+      return {
+        id: "barValueLabels",
+        afterDatasetsDraw(chart) {
+          const { ctx } = chart;
+          ctx.save();
+          ctx.font = "600 11px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "bottom";
+          chart.data.datasets.forEach((ds, dsIdx) => {
+            const meta = chart.getDatasetMeta(dsIdx);
+            if (meta.hidden) return;
+            meta.data.forEach((bar, i) => {
+              const val = ds.data[i];
+              if (val == null) return;
+              ctx.fillStyle = dsIdx === 0 ? "#1e3a8a" : "#92400e";
+              ctx.fillText(formatter(val), bar.x, bar.y - 4);
+            });
+          });
+          ctx.restore();
+        },
+      };
+    }
+
     function renderCompareChart() {
       const ctx = document.getElementById("compareChart").getContext("2d");
       if (compareChart) compareChart.destroy();
@@ -1395,9 +1419,11 @@
             { label: "Forward P/E", data: fpe, backgroundColor: "#d97706", borderRadius: 6 },
           ],
         },
+        plugins: [makeBarLabelPlugin((v) => `${Number(v).toFixed(1)}x`)],
         options: {
           responsive: true,
           maintainAspectRatio: false,
+          layout: { padding: { top: 22 } },
           plugins: {
             legend: { position: "top", align: "end", labels: { boxWidth: 12, font: { size: 12 } } },
             tooltip: {
@@ -1410,6 +1436,7 @@
             x: { grid: { display: false } },
             y: {
               grid: { color: "#f1f5f9" },
+              grace: "12%",
               ticks: { callback: (v) => `${v}x` },
             },
           },
@@ -1435,9 +1462,11 @@
             { label: "Forward EPS (+1y Est.)", data: fEps, backgroundColor: "#d97706", borderRadius: 6 },
           ],
         },
+        plugins: [makeBarLabelPlugin((v) => `$${Number(v).toFixed(2)}`)],
         options: {
           responsive: true,
           maintainAspectRatio: false,
+          layout: { padding: { top: 22 } },
           plugins: {
             legend: { position: "top", align: "end", labels: { boxWidth: 12, font: { size: 12 } } },
             tooltip: {
@@ -1450,6 +1479,7 @@
             x: { grid: { display: false } },
             y: {
               grid: { color: "#f1f5f9" },
+              grace: "12%",
               ticks: { callback: (v) => `$${v}` },
             },
           },
