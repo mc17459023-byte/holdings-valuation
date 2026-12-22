@@ -1,0 +1,1458 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Holdings Valuation · Portfolio Companion</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #f4f6fa;
+      --card: #ffffff;
+      --border: #e5e9f2;
+      --text: #0f172a;
+      --muted: #64748b;
+      --indigo: #3b5bdb;
+      --indigo-soft: #eef2ff;
+      --amber: #d97706;
+      --amber-soft: #fffbeb;
+      --green: #059669;
+      --green-soft: #ecfdf5;
+      --red: #dc2626;
+      --red-soft: #fef2f2;
+      --shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+      --radius: 16px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 28px 24px 64px;
+      -webkit-font-smoothing: antialiased;
+    }
+    .container { max-width: 1180px; margin: 0 auto; }
+
+    /* Header */
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      flex-wrap: wrap;
+      gap: 16px;
+      margin-bottom: 22px;
+    }
+    .eyebrow {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    h1 { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; }
+    .header-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .status-dot {
+      width: 7px; height: 7px; border-radius: 50%; background: var(--green);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .btn:hover { background: #f8fafc; border-color: #cbd5e1; }
+    .btn-primary {
+      background: #1e2a78;
+      border-color: #1e2a78;
+      color: #fff;
+    }
+    .btn-primary:hover { background: #263694; border-color: #263694; }
+    .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    /* KPI Row */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: 1.35fr repeat(4, 1fr);
+      gap: 14px;
+      margin-bottom: 22px;
+    }
+    @media (max-width: 960px) {
+      .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 22px;
+      box-shadow: var(--shadow);
+    }
+    .kpi-card { padding: 18px 20px; }
+    .kpi-hero {
+      background: linear-gradient(135deg, #1b2569 0%, #2b3ea8 100%);
+      border-color: transparent;
+      color: #fff;
+    }
+    .kpi-label {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+    .kpi-hero .kpi-label { color: rgba(255, 255, 255, 0.78); }
+    .kpi-value {
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+    }
+    .kpi-sub {
+      margin-top: 6px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .kpi-hero .kpi-sub { color: rgba(255, 255, 255, 0.78); }
+
+    /* Section spacing */
+    .section { margin-bottom: 22px; }
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .card-title { font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
+    .card-subtitle { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+    /* Pill groups */
+    .pill-group {
+      display: inline-flex;
+      background: #f1f5f9;
+      border-radius: 999px;
+      padding: 3px;
+      gap: 2px;
+      flex-wrap: wrap;
+    }
+    .pill {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 11px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .pill:hover { color: var(--text); }
+    .pill.active {
+      background: #fff;
+      color: var(--text);
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+    }
+
+    .ticker-strip {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+    .ticker-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      border-radius: 10px;
+      padding: 6px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .ticker-pill:hover { border-color: var(--indigo); color: var(--indigo); }
+    .ticker-pill.active {
+      background: #1e2a78;
+      border-color: #1e2a78;
+      color: #fff;
+    }
+    .ticker-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .strip-helper {
+      margin-left: auto;
+      display: inline-flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .btn-ghost {
+      border: 1px solid var(--border);
+      background: #f8fafc;
+      color: var(--muted);
+      border-radius: 8px;
+      padding: 4px 9px;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-ghost:hover { color: var(--text); border-color: #cbd5e1; }
+    .date-range-inline {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #f1f5f9;
+      border-radius: 999px;
+      padding: 3px 10px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .date-range-inline input[type="date"] {
+      border: none;
+      background: transparent;
+      font-size: 11.5px;
+      font-family: inherit;
+      color: var(--text);
+      outline: none;
+      cursor: pointer;
+    }
+    .multi-summary-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 14px;
+      margin-bottom: 16px;
+      font-size: 12.5px;
+    }
+    .multi-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Sub-stats bar above chart */
+    .chart-stats {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 10px;
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 16px;
+      margin-bottom: 16px;
+    }
+    @media (max-width: 860px) {
+      .chart-stats { grid-template-columns: repeat(3, 1fr); }
+    }
+    .stat-item-label { font-size: 11px; color: var(--muted); font-weight: 600; text-transform: uppercase; }
+    .stat-item-val { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; }
+    .stat-item-note { font-size: 11px; color: var(--muted); }
+
+    .chart-controls {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 10px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .legend-inline { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+    .legend-dot {
+      display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px;
+    }
+    .checkbox-label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 500; }
+
+    .chart-box { position: relative; height: 340px; width: 100%; }
+    .bar-chart-box { position: relative; height: 280px; width: 100%; }
+
+    /* Table */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    th {
+      text-align: right;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--muted);
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+      user-select: none;
+      white-space: nowrap;
+    }
+    th:first-child, td:first-child { text-align: left; }
+    td {
+      text-align: right;
+      padding: 13px 12px;
+      border-bottom: 1px solid #f1f5f9;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    tbody tr { cursor: pointer; transition: background 0.12s ease; }
+    tbody tr:hover { background: #f8fafc; }
+    tbody tr.selected-row { background: var(--indigo-soft); }
+
+    .stock-cell-ticker { font-weight: 700; font-size: 14px; color: var(--text); }
+    .stock-cell-name { font-size: 12px; color: var(--muted); max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
+
+    .badge {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+    }
+    .badge-cheap { background: var(--green-soft); color: var(--green); }
+    .badge-rich { background: var(--red-soft); color: var(--red); }
+    .badge-fair { background: #f1f5f9; color: #475569; }
+    .source-tag { font-size: 11px; color: var(--muted); display: block; margin-top: 1px; }
+    .cagr-input {
+      width: 68px;
+      text-align: right;
+      border: 1px solid var(--border);
+      background: #f8fafc;
+      border-radius: 8px;
+      padding: 5px 8px;
+      font-size: 13px;
+      font-weight: 600;
+      font-family: inherit;
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+      transition: all 0.15s ease;
+    }
+    .cagr-input:focus {
+      outline: none;
+      border-color: var(--indigo);
+      background: #fff;
+      box-shadow: 0 0 0 3px rgba(59, 91, 219, 0.12);
+    }
+    .cagr-input::placeholder { color: #94a3b8; font-weight: 400; }
+
+    .notice-bar {
+      background: var(--amber-soft);
+      border: 1px solid #fde68a;
+      color: #92400e;
+      border-radius: 12px;
+      padding: 10px 14px;
+      font-size: 12.5px;
+      margin-top: 14px;
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.45);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      padding: 20px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: #fff;
+      border-radius: 16px;
+      width: 100%;
+      max-width: 520px;
+      padding: 24px;
+      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.2);
+    }
+    .modal h3 { font-size: 18px; margin-bottom: 6px; }
+    .modal p { font-size: 13px; color: var(--muted); margin-bottom: 14px; }
+    .form-row { margin-bottom: 12px; }
+    .form-row label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 4px; color: var(--text); }
+    .form-row input, .form-row textarea, .form-row select {
+      width: 100%;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 11px;
+      font-size: 13px;
+      font-family: inherit;
+    }
+    .form-row textarea { min-height: 130px; font-family: ui-monospace, SFMono-Regular, monospace; font-size: 12px; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+    .holding-chip-list { display: flex; flex-direction: column; gap: 8px; max-height: 220px; overflow-y: auto; margin-bottom: 14px; }
+    .holding-chip {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 8px 12px; background: #f8fafc; border-radius: 10px; font-size: 13px;
+    }
+    .btn-link-danger {
+      border: none; background: none; color: var(--red); font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .toast {
+      position: fixed; bottom: 24px; right: 24px;
+      background: #0f172a; color: #fff; padding: 10px 16px;
+      border-radius: 10px; font-size: 13px; font-weight: 500;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+      display: none; z-index: 200;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Header -->
+    <div class="header">
+      <div>
+        <div class="eyebrow">US EQUITIES · CORE 8 VALUATION · NON-GAAP OPERATING BASIS</div>
+        <h1>Holdings Valuation</h1>
+      </div>
+      <div class="header-actions">
+        <div class="status-pill">
+          <span class="status-dot"></span>
+          <span id="lastRefreshed">Loading...</span>
+        </div>
+        <button class="btn" onclick="openCsvModal()">Import Forward P/E CSV</button>
+        <button class="btn" onclick="openHoldingsModal()">Manage Tickers</button>
+        <button class="btn btn-primary" id="refreshBtn" onclick="refreshData(false)">Refresh Prices &amp; Multiples</button>
+      </div>
+    </div>
+
+    <!-- Top KPI Row -->
+    <div class="kpi-grid">
+      <div class="card kpi-card kpi-hero">
+        <div class="kpi-label">Portfolio Forward P/E</div>
+        <div class="kpi-value" id="kpiFwdPe">—</div>
+        <div class="kpi-sub" id="kpiFwdSub">Harmonic weighted · Core 8</div>
+      </div>
+      <div class="card kpi-card">
+        <div class="kpi-label">Portfolio Trailing P/E</div>
+        <div class="kpi-value" id="kpiTrlPe">—</div>
+        <div class="kpi-sub">Non-GAAP TTM · harmonic weighted</div>
+      </div>
+      <div class="card kpi-card">
+        <div class="kpi-label">Weighted PEG Ratio</div>
+        <div class="kpi-value" id="kpiPeg">—</div>
+        <div class="kpi-sub">Your 3Y CAGR where set, else Cons. 1Y</div>
+      </div>
+      <div class="card kpi-card">
+        <div class="kpi-label">Forward Earnings Yield</div>
+        <div class="kpi-value" id="kpiYield">—</div>
+        <div class="kpi-sub">1 ÷ Portfolio Forward P/E</div>
+      </div>
+      <div class="card kpi-card">
+        <div class="kpi-label">Forward P/E History</div>
+        <div class="kpi-value" id="kpiDays">—</div>
+        <div class="kpi-sub" id="kpiTrackedSub">Days logged · grows daily</div>
+      </div>
+    </div>
+
+    <!-- Interactive P/E & Forward P/E Movement Chart -->
+    <div class="card section">
+      <div class="card-header">
+        <div>
+          <div class="card-title" id="chartTitle">P/E &amp; Forward P/E Movement</div>
+          <div class="card-subtitle" id="chartSubtitle">Click tickers below to add or remove stocks from the chart (multi-select enabled)</div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <div class="pill-group" id="metricPills">
+            <button class="pill active" data-metric="both">Both</button>
+            <button class="pill" data-metric="trailing">Trailing P/E</button>
+            <button class="pill" data-metric="forward">Forward P/E</button>
+          </div>
+          <div class="pill-group" id="rangePills">
+            <button class="pill" data-range="1W">1W</button>
+            <button class="pill" data-range="1M">1M</button>
+            <button class="pill" data-range="3M">3M</button>
+            <button class="pill" data-range="6M">6M</button>
+            <button class="pill" data-range="YTD">YTD</button>
+            <button class="pill active" data-range="1Y">1Y</button>
+            <button class="pill" data-range="3Y">3Y</button>
+            <button class="pill" data-range="5Y">5Y</button>
+            <button class="pill" data-range="ALL">All</button>
+          </div>
+          <div class="date-range-inline" title="Optional custom date window">
+            <input type="date" id="customStart" onchange="applyCustomDates()" />
+            <span>to</span>
+            <input type="date" id="customEnd" onchange="applyCustomDates()" />
+          </div>
+        </div>
+      </div>
+
+      <div class="ticker-strip" id="tickerStrip"></div>
+
+      <div class="multi-summary-strip" id="multiSummaryStrip" style="display:none;"></div>
+
+      <div class="chart-stats" id="chartStats">
+        <div><div class="stat-item-label">Trailing P/E</div><div class="stat-item-val" id="stTrlPe">—</div><div class="stat-item-note" id="stTrlEps"></div></div>
+        <div><div class="stat-item-label">Forward P/E</div><div class="stat-item-val" id="stFwdPe">—</div><div class="stat-item-note" id="stFwdEps"></div></div>
+        <div><div class="stat-item-label">PEG Ratio</div><div class="stat-item-val" id="stPeg">—</div><div class="stat-item-note" id="stPegSrc"></div></div>
+        <div><div class="stat-item-label">Cons. +1Y EPS Gr</div><div class="stat-item-val" id="stGrowth">—</div><div class="stat-item-note">Non-GAAP +1y vs 0y</div></div>
+        <div><div class="stat-item-label">Range Median P/E</div><div class="stat-item-val" id="stMedian">—</div><div class="stat-item-note" id="stRangeMinMax"></div></div>
+        <div><div class="stat-item-label">Valuation Percentile</div><div class="stat-item-val" id="stPct">—</div><div class="stat-item-note">Within selected window</div></div>
+      </div>
+
+      <div class="chart-controls">
+        <div class="legend-inline" id="chartLegend">
+          <span><span class="legend-dot" style="background:#3b5bdb;"></span>Trailing P/E (solid)</span>
+          <span><span class="legend-dot" style="background:#d97706;"></span>Forward P/E (dashed / dots)</span>
+          <span><span class="legend-dot" style="background:#94a3b8;"></span>Historical Median</span>
+        </div>
+        <label class="checkbox-label" id="bandsControl">
+          <input type="checkbox" id="toggleBands" checked onchange="loadHistory()" />
+          Show Median &amp; ±1 SD Band
+        </label>
+      </div>
+
+      <div class="chart-box">
+        <canvas id="peChart"></canvas>
+      </div>
+
+      <div class="notice-bar" id="forwardNote" style="display:none;">
+        <strong>Forward P/E tracking note:</strong> Free Yahoo Finance data only provides today's consensus Forward P/E, so your Trailing P/E line is backfilled up to 5 years while Forward P/E plots every trading day logged starting today (currently <span id="fwdPointsCount">0</span> day(s)). You can also click <strong>Import Forward P/E CSV</strong> above to backfill historical Forward P/E from Koyfin, TIKR, or Bloomberg anytime.
+      </div>
+    </div>
+
+    <!-- Holdings Valuation Table -->
+    <div class="card section">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Holdings Valuation Snapshot</div>
+          <div class="card-subtitle">Click any row to toggle it in the chart · Enter your own 3Y EPS CAGR (%) to override PEG (leave blank for Cons. 1Y)</div>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th onclick="sortTable('ticker')">Stock</th>
+              <th onclick="sortTable('weight')">Weight</th>
+              <th onclick="sortTable('price')">Price</th>
+              <th onclick="sortTable('trailing_pe')">Trailing P/E</th>
+              <th onclick="sortTable('forward_pe')">Forward P/E</th>
+              <th onclick="sortTable('eps_growth_pct')">Cons. +1Y Gr</th>
+              <th>Your 3Y CAGR</th>
+              <th onclick="sortTable('peg_ratio')">PEG Ratio</th>
+              <th onclick="sortTable('median_3y')">3Y Med P/E</th>
+              <th onclick="sortTable('vs_median_pct')">vs 3Y Median</th>
+            </tr>
+          </thead>
+          <tbody id="holdingsBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Cross-Holdings Comparison Bar Chart -->
+    <div class="card section">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Trailing vs Forward P/E Across Holdings</div>
+          <div class="card-subtitle">Excluding TSLA so core holdings stay readable · hover for exact numbers</div>
+        </div>
+      </div>
+      <div class="bar-chart-box">
+        <canvas id="compareChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- CSV Import Modal -->
+  <div class="modal-backdrop" id="csvModal">
+    <div class="modal">
+      <h3>Import Historical Forward P/E (CSV)</h3>
+      <p>Paste CSV rows from Koyfin, TIKR, or Bloomberg. Supported headers: <code>date,ticker,forward_pe</code> (or <code>date,forward_pe</code> using the selected ticker below).</p>
+      <div class="form-row">
+        <label>Default Ticker (used if CSV has no ticker column)</label>
+        <select id="csvDefaultTicker"></select>
+      </div>
+      <div class="form-row">
+        <label>CSV Content</label>
+        <textarea id="csvInput" placeholder="date,ticker,forward_pe&#10;2026-10-01,NVDA,31.4&#10;2026-11-01,NVDA,29.8"></textarea>
+      </div>
+      <div class="modal-actions">
+        <button class="btn" onclick="closeModal('csvModal')">Cancel</button>
+        <button class="btn btn-primary" onclick="submitCsvImport()">Import Rows</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Manage Holdings Modal -->
+  <div class="modal-backdrop" id="holdingsModal">
+    <div class="modal">
+      <h3>Manage Tracked Tickers</h3>
+      <p>Add a new US stock (automatically backfills 5Y Trailing P/E) or remove one from the dashboard.</p>
+      <div class="holding-chip-list" id="manageList"></div>
+      <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap:8px;">
+        <div class="form-row">
+          <label>Ticker</label>
+          <input id="newTicker" placeholder="e.g. META" />
+        </div>
+        <div class="form-row">
+          <label>Weight (%)</label>
+          <input id="newWeight" type="number" step="0.1" placeholder="5.0" />
+        </div>
+        <div class="form-row">
+          <label>Shares</label>
+          <input id="newShares" type="number" step="0.01" placeholder="10" />
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn" onclick="closeModal('holdingsModal')">Close</button>
+        <button class="btn btn-primary" id="addTickerBtn" onclick="addTicker()">Add &amp; Backfill</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    let overviewData = null;
+    let staticBundle = null; // non-null when running on GitHub Pages static mode
+    let selectedTickers = ["NVDA"];
+    let selectedRange = "1Y";
+    let selectedMetric = "both"; // "both" | "trailing" | "forward"
+    let sortKey = "weight";
+    let sortDir = -1;
+    let peChart = null;
+    let compareChart = null;
+
+    const LS_CAGR_KEY = "hv_custom_cagr_v1";
+    const LS_CSV_KEY = "hv_csv_forward_pe_v1";
+
+    function getLocalCagrs() {
+      try { return JSON.parse(localStorage.getItem(LS_CAGR_KEY) || "{}"); } catch { return {}; }
+    }
+    function setLocalCagr(sym, val) {
+      const m = getLocalCagrs();
+      if (val == null) delete m[sym]; else m[sym] = val;
+      localStorage.setItem(LS_CAGR_KEY, JSON.stringify(m));
+    }
+    function getLocalCsvRows() {
+      try { return JSON.parse(localStorage.getItem(LS_CSV_KEY) || "[]"); } catch { return []; }
+    }
+    function saveLocalCsvRows(rows) {
+      const existing = getLocalCsvRows();
+      const map = new Map(existing.map((r) => [`${r.ticker}|${r.date}`, r]));
+      rows.forEach((r) => map.set(`${r.ticker}|${r.date}`, r));
+      localStorage.setItem(LS_CSV_KEY, JSON.stringify(Array.from(map.values())));
+    }
+
+    function applyStaticOverrides(ov) {
+      const clone = JSON.parse(JSON.stringify(ov));
+      const cagrs = getLocalCagrs();
+      let wSum = 0, pegSum = 0;
+      clone.holdings.forEach((h) => {
+        if (cagrs[h.ticker] != null && cagrs[h.ticker] > 0) {
+          h.custom_cagr_3y = cagrs[h.ticker];
+          if (h.forward_pe && h.forward_pe > 0) {
+            h.peg_ratio = Number((h.forward_pe / h.custom_cagr_3y).toFixed(2));
+            h.peg_source = `Your 3Y CAGR (${h.custom_cagr_3y.toFixed(1)}%)`;
+          }
+        }
+        if (h.peg_ratio != null && h.peg_ratio > 0 && h.weight > 0) {
+          wSum += h.weight;
+          pegSum += h.weight * h.peg_ratio;
+        }
+      });
+      clone.portfolio_summary.weighted_peg = wSum > 0 ? Number((pegSum / wSum).toFixed(2)) : null;
+      return clone;
+    }
+
+    function startDateForRangeJS(rng) {
+      const d = new Date();
+      const pad = (n) => String(n).padStart(2, "0");
+      const fmt = (dt) => `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
+      if (rng === "1W") { d.setDate(d.getDate() - 8); return fmt(d); }
+      if (rng === "1M") { d.setDate(d.getDate() - 31); return fmt(d); }
+      if (rng === "3M") { d.setDate(d.getDate() - 92); return fmt(d); }
+      if (rng === "6M") { d.setDate(d.getDate() - 183); return fmt(d); }
+      if (rng === "YTD") return `${d.getFullYear()}-01-01`;
+      if (rng === "1Y") { d.setDate(d.getDate() - 366); return fmt(d); }
+      if (rng === "3Y") { d.setDate(d.getDate() - 1096); return fmt(d); }
+      if (rng === "5Y") { d.setDate(d.getDate() - 1827); return fmt(d); }
+      return null;
+    }
+
+    function computeStatsJS(vals, cur) {
+      const clean = vals.filter((v) => v != null && v > 0).sort((a, b) => a - b);
+      if (!clean.length) return { median: null, mean: null, std: null, min: null, max: null, percentile: null };
+      const mid = Math.floor(clean.length / 2);
+      const med = clean.length % 2 ? clean[mid] : (clean[mid - 1] + clean[mid]) / 2;
+      const mean = clean.reduce((a, b) => a + b, 0) / clean.length;
+      const variance = clean.length >= 2 ? clean.reduce((a, b) => a + (b - mean) ** 2, 0) / (clean.length - 1) : 0;
+      const pct = cur != null ? Math.round((clean.filter((v) => v <= cur).length / clean.length) * 100) : null;
+      return {
+        median: Number(med.toFixed(2)),
+        mean: Number(mean.toFixed(2)),
+        std: Number(Math.sqrt(variance).toFixed(2)),
+        min: Number(clean[0].toFixed(2)),
+        max: Number(clean[clean.length - 1].toFixed(2)),
+        percentile: pct,
+      };
+    }
+
+    function getStaticHistory(sym, rng, customStart, customEnd) {
+      const base = staticBundle.history[sym];
+      if (!base) return { ticker: sym, name: sym, dates: [], trailing_pe: [], forward_pe: [], stats: {} };
+      const start = customStart || startDateForRangeJS(rng);
+      const csvRows = getLocalCsvRows().filter((r) => r.ticker === sym);
+      const fMap = new Map();
+      const tMap = new Map();
+      base.dates.forEach((d, i) => {
+        tMap.set(d, base.trailing_pe[i]);
+        fMap.set(d, base.forward_pe[i]);
+      });
+      csvRows.forEach((r) => {
+        if (r.forward_pe != null) fMap.set(r.date, r.forward_pe);
+        if (r.trailing_pe != null) tMap.set(r.date, r.trailing_pe);
+      });
+      const allDates = Array.from(new Set([...tMap.keys(), ...fMap.keys()]))
+        .sort()
+        .filter((d) => (!start || d >= start) && (!customEnd || d <= customEnd));
+      const tpe = allDates.map((d) => (tMap.has(d) ? tMap.get(d) : null));
+      const fpe = allDates.map((d) => (fMap.has(d) ? fMap.get(d) : null));
+      const curT = [...tpe].reverse().find((v) => v != null) ?? null;
+      return {
+        ticker: sym,
+        name: base.name,
+        range: rng,
+        dates: allDates,
+        trailing_pe: tpe,
+        forward_pe: fpe,
+        stats: computeStatsJS(tpe, curT),
+      };
+    }
+
+    const TICKER_COLORS = {
+      NVDA: "#3b5bdb",
+      TSM: "#059669",
+      AVGO: "#7c3aed",
+      MSFT: "#0284c7",
+      GOOG: "#ea580c",
+      SOFI: "#db2777",
+      GRAB: "#0d9488",
+      TSLA: "#dc2626",
+      PORTFOLIO: "#1e293b",
+    };
+    const FALLBACK_PALETTE = ["#2563eb", "#16a34a", "#9333ea", "#d97706", "#e11d48", "#0891b2", "#4f46e5"];
+    function getTickerColor(sym, idx = 0) {
+      return TICKER_COLORS[sym] || FALLBACK_PALETTE[idx % FALLBACK_PALETTE.length];
+    }
+
+    const fmtX = (v) => (v !== null && v !== undefined ? `${Number(v).toFixed(1)}x` : "—");
+    const fmt2 = (v) => (v !== null && v !== undefined ? Number(v).toFixed(2) : "—");
+    const fmtUsd = (v) => (v !== null && v !== undefined ? `US$${Number(v).toFixed(2)}` : "—");
+    const fmtPct = (v) => {
+      if (v === null || v === undefined) return "—";
+      const n = Number(v);
+      return `${n > 0 ? "+" : ""}${n.toFixed(1)}%`;
+    };
+
+    function showToast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.style.display = "block";
+      setTimeout(() => { t.style.display = "none"; }, 3200);
+    }
+
+    async function loadOverview() {
+      if (staticBundle) {
+        overviewData = applyStaticOverrides(staticBundle.overview);
+      } else {
+        try {
+          const res = await fetch("/api/overview");
+          if (!res.ok) throw new Error("No API");
+          overviewData = await res.json();
+        } catch {
+          const res = await fetch("./data.json?t=" + Date.now());
+          staticBundle = await res.json();
+          overviewData = applyStaticOverrides(staticBundle.overview);
+          // Adapt header controls for static cloud mode
+          const refBtn = document.getElementById("refreshBtn");
+          refBtn.textContent = "Cloud Auto-Update · 08:00 Taipei";
+          refBtn.disabled = true;
+          refBtn.title = "Updated automatically every morning at 8:00 AM Taipei time via GitHub Actions";
+          document.querySelector("button[onclick='openHoldingsModal()']").style.display = "none";
+        }
+      }
+
+      document.getElementById("lastRefreshed").textContent =
+        overviewData.last_refreshed ? `Updated ${overviewData.last_refreshed}` : "Not refreshed yet";
+
+      const ps = overviewData.portfolio_summary;
+      document.getElementById("kpiFwdPe").textContent = fmtX(ps.weighted_forward_pe);
+      document.getElementById("kpiFwdSub").textContent = `Harmonic weighted · ${ps.total_weight_covered}% of portfolio`;
+      document.getElementById("kpiTrlPe").textContent = fmtX(ps.weighted_trailing_pe);
+      document.getElementById("kpiPeg").textContent = fmt2(ps.weighted_peg);
+      document.getElementById("kpiYield").textContent =
+        ps.forward_earnings_yield_pct !== null ? `${ps.forward_earnings_yield_pct.toFixed(2)}%` : "—";
+      document.getElementById("kpiDays").textContent = `${overviewData.forward_pe_days_logged}d`;
+      document.getElementById("kpiTrackedSub").textContent = `${ps.holdings_count} core holdings tracked`;
+
+      renderTickerStrip();
+      renderTable();
+      renderCompareChart();
+      await loadHistory();
+    }
+
+    function renderTickerStrip() {
+      const strip = document.getElementById("tickerStrip");
+      const tickers = overviewData.holdings.map((h) => h.ticker);
+      const validSet = new Set([...tickers, "PORTFOLIO"]);
+      selectedTickers = selectedTickers.filter((s) => validSet.has(s));
+      if (selectedTickers.length === 0) {
+        selectedTickers = [tickers[0] || "PORTFOLIO"];
+      }
+
+      const items = [...tickers, "PORTFOLIO"];
+      const pillsHtml = items
+        .map((sym, idx) => {
+          const label = sym === "PORTFOLIO" ? "Portfolio Blended" : sym;
+          const active = selectedTickers.includes(sym);
+          const color = getTickerColor(sym, idx);
+          return `
+            <button class="ticker-pill ${active ? "active" : ""}"
+                    style="${active ? `background:${color};border-color:${color};` : ""}"
+                    onclick="toggleTicker('${sym}')">
+              <span class="ticker-dot" style="background:${active ? "#fff" : color};"></span>
+              ${label}
+            </button>
+          `;
+        })
+        .join("");
+
+      const helpersHtml = `
+        <div class="strip-helper">
+          <button class="btn-ghost" onclick="selectPreset('ex_tsla')">All ex-TSLA</button>
+          <button class="btn-ghost" onclick="selectPreset('single')">Reset to 1</button>
+        </div>
+      `;
+
+      strip.innerHTML = pillsHtml + helpersHtml;
+
+      const sel = document.getElementById("csvDefaultTicker");
+      sel.innerHTML = tickers.map((t) => `<option value="${t}">${t}</option>`).join("");
+    }
+
+    function toggleTicker(sym) {
+      if (selectedTickers.includes(sym)) {
+        if (selectedTickers.length === 1) {
+          showToast("Keep at least one stock selected");
+          return;
+        }
+        selectedTickers = selectedTickers.filter((s) => s !== sym);
+      } else {
+        selectedTickers = [...selectedTickers, sym];
+      }
+      renderTickerStrip();
+      renderTable();
+      loadHistory();
+    }
+
+    function selectPreset(mode) {
+      const tickers = overviewData.holdings.map((h) => h.ticker);
+      if (mode === "ex_tsla") {
+        selectedTickers = tickers.filter((t) => t !== "TSLA");
+      } else if (mode === "single") {
+        selectedTickers = [selectedTickers[0] || tickers[0] || "NVDA"];
+      }
+      renderTickerStrip();
+      renderTable();
+      loadHistory();
+    }
+
+    document.querySelectorAll("#rangePills .pill").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#rangePills .pill").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        selectedRange = btn.dataset.range;
+        document.getElementById("customStart").value = "";
+        document.getElementById("customEnd").value = "";
+        loadHistory();
+      });
+    });
+
+    function applyCustomDates() {
+      const s = document.getElementById("customStart").value;
+      const e = document.getElementById("customEnd").value;
+      if (s || e) {
+        document.querySelectorAll("#rangePills .pill").forEach((b) => b.classList.remove("active"));
+        selectedRange = "CUSTOM";
+        loadHistory();
+      }
+    }
+
+    document.querySelectorAll("#metricPills .pill").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#metricPills .pill").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        selectedMetric = btn.dataset.metric;
+        loadHistory();
+      });
+    });
+
+    async function loadHistory() {
+      const cs = document.getElementById("customStart").value;
+      const ce = document.getElementById("customEnd").value;
+      let responses;
+      if (staticBundle) {
+        responses = selectedTickers.map((sym) => getStaticHistory(sym, selectedRange, cs, ce));
+      } else {
+        const qs = new URLSearchParams({ range: selectedRange });
+        if (cs) qs.set("start", cs);
+        if (ce) qs.set("end", ce);
+        responses = await Promise.all(
+          selectedTickers.map((sym) =>
+            fetch(`/api/history/${sym}?${qs.toString()}`).then((r) => r.json())
+          )
+        );
+      }
+
+      const isSingle = responses.length === 1;
+      const singleStatsEl = document.getElementById("chartStats");
+      const multiStripEl = document.getElementById("multiSummaryStrip");
+      const bandsCtrl = document.getElementById("bandsControl");
+      const legendEl = document.getElementById("chartLegend");
+
+      if (isSingle) {
+        const data = responses[0];
+        const sym = data.ticker;
+        const h = overviewData.holdings.find((x) => x.ticker === sym);
+
+        singleStatsEl.style.display = "grid";
+        multiStripEl.style.display = "none";
+        bandsCtrl.style.display = "inline-flex";
+        legendEl.innerHTML = `
+          <span><span class="legend-dot" style="background:#3b5bdb;"></span>Trailing P/E (Non-GAAP TTM, 5Y)</span>
+          <span><span class="legend-dot" style="background:#d97706;"></span>Forward P/E (Non-GAAP +1y consensus)</span>
+          <span><span class="legend-dot" style="background:#94a3b8;"></span>Historical Median</span>
+        `;
+
+        document.getElementById("chartTitle").textContent =
+          sym === "PORTFOLIO"
+            ? "Portfolio Blended P/E & Forward P/E Movement"
+            : `${sym} · ${data.name}`;
+        document.getElementById("chartSubtitle").textContent =
+          `Showing ${selectedRange} window (${data.dates.length} trading days) · click additional tickers above to compare`;
+
+        if (sym === "PORTFOLIO") {
+          const ps = overviewData.portfolio_summary;
+          document.getElementById("stTrlPe").textContent = fmtX(ps.weighted_trailing_pe);
+          document.getElementById("stTrlEps").textContent = "Harmonic mean";
+          document.getElementById("stFwdPe").textContent = fmtX(ps.weighted_forward_pe);
+          document.getElementById("stFwdEps").textContent = "Harmonic mean";
+          document.getElementById("stPeg").textContent = fmt2(ps.weighted_peg);
+          document.getElementById("stPegSrc").textContent = "Weighted avg";
+          document.getElementById("stGrowth").textContent = "—";
+        } else if (h) {
+          document.getElementById("stTrlPe").textContent = fmtX(h.trailing_pe);
+          document.getElementById("stTrlEps").textContent = h.trailing_eps != null ? `TTM EPS $${h.trailing_eps.toFixed(2)}` : "";
+          document.getElementById("stFwdPe").textContent = fmtX(h.forward_pe);
+          document.getElementById("stFwdEps").textContent = h.forward_eps != null ? `Fwd EPS $${h.forward_eps.toFixed(2)}` : "";
+          document.getElementById("stPeg").textContent = fmt2(h.peg_ratio);
+          document.getElementById("stPegSrc").textContent = h.peg_source || "";
+          document.getElementById("stGrowth").textContent = fmtPct(h.eps_growth_pct);
+        }
+
+        const st = data.stats || {};
+        document.getElementById("stMedian").textContent = fmtX(st.median);
+        document.getElementById("stRangeMinMax").textContent =
+          st.min != null && st.max != null ? `Range ${st.min.toFixed(1)}x – ${st.max.toFixed(1)}x` : "";
+        document.getElementById("stPct").textContent = st.percentile != null ? `${st.percentile}th pct` : "—";
+      } else {
+        singleStatsEl.style.display = "none";
+        multiStripEl.style.display = "flex";
+        bandsCtrl.style.display = "none";
+        legendEl.innerHTML = `
+          <span><strong>Solid line</strong> = Trailing P/E</span>
+          <span><strong>Dashed line / dots</strong> = Forward P/E</span>
+        `;
+
+        document.getElementById("chartTitle").textContent =
+          `Comparing ${responses.length} Holdings · P/E & Forward P/E`;
+        document.getElementById("chartSubtitle").textContent =
+          `${selectedTickers.join(", ")} · ${selectedRange} window`;
+
+        multiStripEl.innerHTML = responses
+          .map((r, idx) => {
+            const sym = r.ticker;
+            const color = getTickerColor(sym, idx);
+            if (sym === "PORTFOLIO") {
+              const ps = overviewData.portfolio_summary;
+              return `<div class="multi-chip"><span class="ticker-dot" style="background:${color};"></span><strong>Portfolio</strong> · TTM ${fmtX(ps.weighted_trailing_pe)} · Fwd ${fmtX(ps.weighted_forward_pe)}</div>`;
+            }
+            const h = overviewData.holdings.find((x) => x.ticker === sym) || {};
+            return `<div class="multi-chip"><span class="ticker-dot" style="background:${color};"></span><strong>${sym}</strong> · TTM ${fmtX(h.trailing_pe)} · Fwd ${fmtX(h.forward_pe)} · PEG ${fmt2(h.peg_ratio)}</div>`;
+          })
+          .join("");
+      }
+
+      const maxFwdPoints = Math.max(
+        0,
+        ...responses.map((r) => (r.forward_pe || []).filter((v) => v !== null).length)
+      );
+      const noteEl = document.getElementById("forwardNote");
+      if (maxFwdPoints <= 5) {
+        noteEl.style.display = "block";
+        document.getElementById("fwdPointsCount").textContent = maxFwdPoints;
+      } else {
+        noteEl.style.display = "none";
+      }
+
+      drawPeChart(responses);
+    }
+
+    function drawPeChart(seriesList) {
+      const ctx = document.getElementById("peChart").getContext("2d");
+      if (peChart) peChart.destroy();
+
+      const isSingle = seriesList.length === 1;
+      const showTrailing = selectedMetric === "both" || selectedMetric === "trailing";
+      const showForward = selectedMetric === "both" || selectedMetric === "forward";
+
+      // Build unified sorted date axis across all selected stocks
+      const dateSet = new Set();
+      seriesList.forEach((s) => s.dates.forEach((d) => dateSet.add(d)));
+      const allDates = Array.from(dateSet).sort();
+
+      const datasets = [];
+
+      if (isSingle) {
+        const data = seriesList[0];
+        const showBands = document.getElementById("toggleBands").checked;
+        const st = data.stats || {};
+        const n = allDates.length;
+
+        if (showTrailing) {
+          datasets.push({
+            label: `${data.ticker} Trailing P/E`,
+            data: data.trailing_pe,
+            borderColor: "#3b5bdb",
+            backgroundColor: "rgba(59, 91, 219, 0.08)",
+            borderWidth: 2,
+            pointRadius: 0,
+            pointHoverRadius: 4,
+            fill: true,
+            tension: 0.15,
+            spanGaps: true,
+          });
+        }
+        if (showForward) {
+          const fwdCount = data.forward_pe.filter((v) => v !== null).length;
+          datasets.push({
+            label: `${data.ticker} Forward P/E`,
+            data: data.forward_pe,
+            borderColor: "#d97706",
+            backgroundColor: "#d97706",
+            borderWidth: 2.2,
+            pointRadius: fwdCount < 15 ? 5 : 2,
+            pointHoverRadius: 6,
+            fill: false,
+            tension: 0.15,
+            spanGaps: true,
+          });
+        }
+
+        if (showBands && showTrailing && st.median != null && n > 1) {
+          datasets.push({
+            label: `Median (${st.median.toFixed(1)}x)`,
+            data: Array(n).fill(st.median),
+            borderColor: "#94a3b8",
+            borderDash: [5, 5],
+            borderWidth: 1.4,
+            pointRadius: 0,
+            fill: false,
+          });
+          if (st.std != null && st.std > 0) {
+            datasets.push({
+              label: "+1 SD",
+              data: Array(n).fill(Number((st.median + st.std).toFixed(2))),
+              borderColor: "rgba(148, 163, 184, 0.45)",
+              borderDash: [2, 4],
+              borderWidth: 1,
+              pointRadius: 0,
+              fill: false,
+            });
+            datasets.push({
+              label: "-1 SD",
+              data: Array(n).fill(Math.max(0, Number((st.median - st.std).toFixed(2)))),
+              borderColor: "rgba(148, 163, 184, 0.45)",
+              borderDash: [2, 4],
+              borderWidth: 1,
+              pointRadius: 0,
+              fill: false,
+            });
+          }
+        }
+      } else {
+        seriesList.forEach((s, idx) => {
+          const color = getTickerColor(s.ticker, idx);
+          const tMap = new Map();
+          const fMap = new Map();
+          s.dates.forEach((d, i) => {
+            tMap.set(d, s.trailing_pe[i]);
+            fMap.set(d, s.forward_pe[i]);
+          });
+
+          if (showTrailing) {
+            datasets.push({
+              label: `${s.ticker} Trailing P/E`,
+              data: allDates.map((d) => (tMap.has(d) ? tMap.get(d) : null)),
+              borderColor: color,
+              backgroundColor: color,
+              borderWidth: 2,
+              pointRadius: 0,
+              pointHoverRadius: 4,
+              fill: false,
+              tension: 0.15,
+              spanGaps: true,
+            });
+          }
+          if (showForward) {
+            const alignedFwd = allDates.map((d) => (fMap.has(d) ? fMap.get(d) : null));
+            const fwdCount = alignedFwd.filter((v) => v !== null).length;
+            datasets.push({
+              label: `${s.ticker} Forward P/E`,
+              data: alignedFwd,
+              borderColor: color,
+              backgroundColor: color,
+              borderDash: [5, 4],
+              borderWidth: 2,
+              pointRadius: fwdCount < 15 ? 4.5 : 2,
+              pointHoverRadius: 6,
+              fill: false,
+              tension: 0.15,
+              spanGaps: true,
+            });
+          }
+        });
+      }
+
+      peChart = new Chart(ctx, {
+        type: "line",
+        data: { labels: allDates, datasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: "index", intersect: false },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: "#0f172a",
+              padding: 10,
+              callbacks: {
+                label: (ctx) => `${ctx.dataset.label}: ${ctx.parsed.y != null ? ctx.parsed.y.toFixed(2) + "x" : "—"}`,
+              },
+            },
+          },
+          scales: {
+            x: {
+              grid: { display: false },
+              ticks: { maxTicksLimit: 8, color: "#64748b", font: { size: 11 } },
+            },
+            y: {
+              grid: { color: "#f1f5f9" },
+              ticks: {
+                color: "#64748b",
+                font: { size: 11 },
+                callback: (v) => `${v}x`,
+              },
+            },
+          },
+        },
+      });
+    }
+
+    function renderTable() {
+      const tbody = document.getElementById("holdingsBody");
+      const sorted = [...overviewData.holdings].sort((a, b) => {
+        const av = a[sortKey];
+        const bv = b[sortKey];
+        if (av == null && bv == null) return 0;
+        if (av == null) return 1;
+        if (bv == null) return -1;
+        if (typeof av === "string") return av.localeCompare(bv) * sortDir;
+        return (av - bv) * sortDir;
+      });
+
+      tbody.innerHTML = sorted
+        .map((h) => {
+          const sel = selectedTickers.includes(h.ticker) ? "selected-row" : "";
+          let badge = `<span class="badge badge-fair">—</span>`;
+          if (h.vs_median_pct !== null && h.vs_median_pct !== undefined) {
+            if (h.vs_median_pct <= -10) {
+              badge = `<span class="badge badge-cheap">${fmtPct(h.vs_median_pct)}</span>`;
+            } else if (h.vs_median_pct >= 15) {
+              badge = `<span class="badge badge-rich">${fmtPct(h.vs_median_pct)}</span>`;
+            } else {
+              badge = `<span class="badge badge-fair">${fmtPct(h.vs_median_pct)}</span>`;
+            }
+          }
+          return `
+            <tr class="${sel}" onclick="toggleTicker('${h.ticker}')">
+              <td>
+                <div class="stock-cell-ticker">${h.ticker}</div>
+                <div class="stock-cell-name">${h.name}</div>
+              </td>
+              <td>${h.weight.toFixed(1)}%</td>
+              <td>${fmtUsd(h.price)}</td>
+              <td><strong>${fmtX(h.trailing_pe)}</strong></td>
+              <td><strong style="color:#b45309;">${fmtX(h.forward_pe)}</strong></td>
+              <td>${fmtPct(h.eps_growth_pct)}</td>
+              <td onclick="event.stopPropagation()">
+                <input
+                  class="cagr-input"
+                  type="number"
+                  step="0.5"
+                  min="0.1"
+                  max="500"
+                  placeholder="Cons."
+                  value="${h.custom_cagr_3y != null ? h.custom_cagr_3y : ""}"
+                  onchange="saveCustomCagr('${h.ticker}', this.value)"
+                  onkeydown="if(event.key==='Enter'){this.blur();}"
+                />%
+              </td>
+              <td>
+                <strong>${fmt2(h.peg_ratio)}</strong>
+                ${h.peg_source ? `<span class="source-tag">${h.peg_source}</span>` : ""}
+              </td>
+              <td>${fmtX(h.median_3y)}</td>
+              <td>${badge}</td>
+            </tr>
+          `;
+        })
+        .join("");
+    }
+
+    async function saveCustomCagr(ticker, value) {
+      const cleaned = value.trim();
+      const parsed = cleaned === "" ? null : parseFloat(cleaned);
+      if (parsed !== null && (isNaN(parsed) || parsed <= 0 || parsed > 500)) {
+        showToast("CAGR must be between 0.1 and 500");
+        return;
+      }
+      if (staticBundle) {
+        setLocalCagr(ticker, parsed);
+        showToast(parsed != null ? `${ticker} 3Y CAGR saved (${parsed}%)` : `${ticker} reverted to Cons. 1Y`);
+        await loadOverview();
+        return;
+      }
+      const res = await fetch(`/api/holdings/${ticker}/cagr`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ custom_cagr_3y: parsed }),
+      });
+      const data = await res.json();
+      if (data.error) {
+        showToast(data.error);
+      } else {
+        showToast(
+          data.custom_cagr_3y != null
+            ? `${ticker} 3Y CAGR set to ${data.custom_cagr_3y}%`
+            : `${ticker} reverted to Cons. 1Y growth`
+        );
+        await loadOverview();
+      }
+    }
+
+    function sortTable(key) {
+      if (sortKey === key) {
+        sortDir *= -1;
+      } else {
+        sortKey = key;
+        sortDir = key === "ticker" ? 1 : -1;
+      }
+      renderTable();
+    }
+
+    function renderCompareChart() {
+      const ctx = document.getElementById("compareChart").getContext("2d");
+      if (compareChart) compareChart.destroy();
+
+      const filtered = overviewData.holdings.filter((h) => h.ticker !== "TSLA");
+      const labels = filtered.map((h) => h.ticker);
+      const tpe = filtered.map((h) => h.trailing_pe);
+      const fpe = filtered.map((h) => h.forward_pe);
+
+      compareChart = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels,
+          datasets: [
+            { label: "Trailing P/E", data: tpe, backgroundColor: "#3b5bdb", borderRadius: 6 },
+            { label: "Forward P/E", data: fpe, backgroundColor: "#d97706", borderRadius: 6 },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: "top", align: "end", labels: { boxWidth: 12, font: { size: 12 } } },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => `${ctx.dataset.label}: ${ctx.parsed.y != null ? ctx.parsed.y.toFixed(1) + "x" : "—"}`,
+              },
+            },
+          },
+          scales: {
+            x: { grid: { display: false } },
+            y: {
+              grid: { color: "#f1f5f9" },
+              ticks: { callback: (v) => `${v}x` },
+            },
+          },
+        },
+      });
+    }
+
+    async function refreshData(backfill) {
+      const btn = document.getElementById("refreshBtn");
+      btn.disabled = true;
+      btn.textContent = "Refreshing...";
+      try {
+        const res = await fetch("/api/refresh", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ backfill }),
+        });
+        const data = await res.json();
+        showToast(`Refreshed ${data.count} holdings (${data.errors.length} errors)`);
+        await loadOverview();
+      } catch (err) {
+        showToast("Refresh failed: " + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Refresh Prices & Multiples";
+      }
+    }
+
+    function openCsvModal() { document.getElementById("csvModal").classList.add("open"); }
+    function openHoldingsModal() {
+      const list = document.getElementById("manageList");
+      list.innerHTML = overviewData.holdings
+        .map(
+          (h) => `
+            <div class="holding-chip">
+              <span><strong>${h.ticker}</strong> · ${h.weight.toFixed(1)}%</span>
+              <button class="btn-link-danger" onclick="deleteTicker('${h.ticker}')">Remove</button>
+            </div>
+          `
+        )
+        .join("");
+      document.getElementById("holdingsModal").classList.add("open");
+    }
+    function closeModal(id) { document.getElementById(id).classList.remove("open"); }
+
+    async function submitCsvImport() {
+      const csv = document.getElementById("csvInput").value;
+      const ticker = document.getElementById("csvDefaultTicker").value;
+      if (staticBundle) {
+        const lines = csv.trim().split(/\r?\n/);
+        if (lines.length < 2) { showToast("CSV needs header + at least 1 row"); return; }
+        const headers = lines[0].split(",").map((h) => h.trim().toLowerCase());
+        const rows = [];
+        for (let i = 1; i < lines.length; i++) {
+          const parts = lines[i].split(",").map((p) => p.trim());
+          const obj = {};
+          headers.forEach((h, idx) => { obj[h] = parts[idx]; });
+          const dt = (obj.date || "").slice(0, 10);
+          const sym = (obj.ticker || obj.symbol || ticker).toUpperCase();
+          const fpe = parseFloat(obj.forward_pe || obj.fwd_pe || "");
+          const tpe = parseFloat(obj.trailing_pe || obj.pe || "");
+          if (dt && sym && (!isNaN(fpe) || !isNaN(tpe))) {
+            rows.push({ date: dt, ticker: sym, forward_pe: isNaN(fpe) ? null : fpe, trailing_pe: isNaN(tpe) ? null : tpe });
+          }
+        }
+        saveLocalCsvRows(rows);
+        showToast(`Imported ${rows.length} rows (saved in browser)`);
+        closeModal("csvModal");
+        document.getElementById("csvInput").value = "";
+        await loadOverview();
+        return;
+      }
+      const res = await fetch("/api/import-csv", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ csv, ticker }),
+      });
+      const data = await res.json();
+      if (data.error) {
+        showToast(data.error);
+      } else {
+        showToast(`Imported ${data.imported_rows} historical rows`);
+        closeModal("csvModal");
+        document.getElementById("csvInput").value = "";
+        await loadOverview();
+      }
+    }
+
+    async function addTicker() {
+      const ticker = document.getElementById("newTicker").value.trim().toUpperCase();
+      const weight = parseFloat(document.getElementById("newWeight").value || "0");
+      const shares = parseFloat(document.getElementById("newShares").value || "0");
+      if (!ticker) return;
+
+      const btn = document.getElementById("addTickerBtn");
+      btn.disabled = true;
+      btn.textContent = "Backfilling...";
+      try {
+        await fetch("/api/holdings", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ticker, weight, shares }),
+        });
+        document.getElementById("newTicker").value = "";
+        document.getElementById("newWeight").value = "";
+        document.getElementById("newShares").value = "";
+        showToast(`Added ${ticker} & backfilled 5Y history`);
+        await loadOverview();
+        openHoldingsModal();
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Add & Backfill";
+      }
+    }
+
+    async function deleteTicker(ticker) {
+      await fetch(`/api/holdings/${ticker}`, { method: "DELETE" });
+      showToast(`Removed ${ticker}`);
+      await loadOverview();
+      openHoldingsModal();
+    }
+
+    loadOverview();
+  </script>
+</body>
+</html>
