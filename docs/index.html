@@ -586,6 +586,19 @@
         <canvas id="compareChart"></canvas>
       </div>
     </div>
+
+    <!-- Cross-Holdings EPS Comparison Bar Chart -->
+    <div class="card section">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Trailing vs Forward EPS Across Holdings (Non-GAAP)</div>
+          <div class="card-subtitle">Non-GAAP TTM EPS vs. Next Fiscal Year (+1y) consensus EPS in USD · excluding TSLA · hover for exact numbers</div>
+        </div>
+      </div>
+      <div class="bar-chart-box">
+        <canvas id="epsCompareChart"></canvas>
+      </div>
+    </div>
   </div>
 
   <!-- CSV Import Modal -->
@@ -647,6 +660,7 @@
     let sortDir = -1;
     let peChart = null;
     let compareChart = null;
+    let epsCompareChart = null;
 
     const LS_CAGR_KEY = "hv_custom_cagr_v1";
     const LS_CSV_KEY = "hv_csv_forward_pe_v1";
@@ -824,6 +838,7 @@
       renderTickerStrip();
       renderTable();
       renderCompareChart();
+      renderEpsCompareChart();
       await loadHistory();
     }
 
@@ -1331,6 +1346,46 @@
             y: {
               grid: { color: "#f1f5f9" },
               ticks: { callback: (v) => `${v}x` },
+            },
+          },
+        },
+      });
+    }
+
+    function renderEpsCompareChart() {
+      const ctx = document.getElementById("epsCompareChart").getContext("2d");
+      if (epsCompareChart) epsCompareChart.destroy();
+
+      const filtered = overviewData.holdings.filter((h) => h.ticker !== "TSLA");
+      const labels = filtered.map((h) => h.ticker);
+      const tEps = filtered.map((h) => h.trailing_eps);
+      const fEps = filtered.map((h) => h.forward_eps);
+
+      epsCompareChart = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels,
+          datasets: [
+            { label: "Non-GAAP TTM EPS", data: tEps, backgroundColor: "#3b5bdb", borderRadius: 6 },
+            { label: "Forward EPS (+1y Est.)", data: fEps, backgroundColor: "#d97706", borderRadius: 6 },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: "top", align: "end", labels: { boxWidth: 12, font: { size: 12 } } },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => `${ctx.dataset.label}: ${ctx.parsed.y != null ? "US$" + ctx.parsed.y.toFixed(2) : "—"}`,
+              },
+            },
+          },
+          scales: {
+            x: { grid: { display: false } },
+            y: {
+              grid: { color: "#f1f5f9" },
+              ticks: { callback: (v) => `$${v}` },
             },
           },
         },
