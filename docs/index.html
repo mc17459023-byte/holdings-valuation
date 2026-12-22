@@ -594,6 +594,9 @@
               <th onclick="sortTable('eps_growth_pct')">Cons. +1Y Gr</th>
               <th>Your 3Y CAGR</th>
               <th onclick="sortTable('peg_ratio')">PEG Ratio</th>
+              <th onclick="sortTable('roic_pct')">ROIC</th>
+              <th onclick="sortTable('roe_pct')">ROE</th>
+              <th onclick="sortTable('roe_roic_multiple')">ROE/ROIC</th>
               <th onclick="sortTable('median_3y')">3Y Med P/E</th>
               <th onclick="sortTable('vs_median_pct')">vs 3Y Median</th>
             </tr>
@@ -666,6 +669,29 @@
         </div>
       </div>
     </div>
+
+    <!-- Capital Efficiency: ROIC vs ROE & ROE/ROIC Leverage Multiple -->
+    <div class="card section">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Capital Efficiency · ROIC, ROE &amp; ROE/ROIC Multiple</div>
+          <div class="card-subtitle">TTM ROIC (NOPAT ÷ Avg Invested Capital), TTM ROE (Net Income ÷ Avg Equity), and ROE ÷ ROIC multiple (~1.0x = pure operating return; &gt;1.5x = leverage-amplified)</div>
+        </div>
+      </div>
+
+      <div class="multi-summary-strip" id="roicMultipleStrip"></div>
+
+      <div class="dual-chart-grid">
+        <div>
+          <div class="sub-chart-title">ROIC vs. ROE Across Holdings (TTM %)</div>
+          <div class="bar-chart-box"><canvas id="roicCompareChart"></canvas></div>
+        </div>
+        <div>
+          <div class="sub-chart-title" id="roicTrendTitle">Quarterly ROIC &amp; ROE Trend (%)</div>
+          <div class="bar-chart-box"><canvas id="roicTrendChart"></canvas></div>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- CSV Import Modal -->
@@ -730,6 +756,8 @@
     let epsCompareChart = null;
     let revYoyChart = null;
     let marginChart = null;
+    let roicCompareChart = null;
+    let roicTrendChart = null;
     let selectedFundTicker = "NVDA";
     let selectedFundQuarters = 20;
 
@@ -912,6 +940,7 @@
       renderTable();
       renderCompareChart();
       renderEpsCompareChart();
+      renderRoicCompareChart();
       await Promise.all([loadHistory(), loadFundamentals()]);
     }
 
@@ -1336,6 +1365,9 @@
                 <strong>${fmt2(h.peg_ratio)}</strong>
                 ${h.peg_source ? `<span class="source-tag">${h.peg_source}</span>` : ""}
               </td>
+              <td><strong>${h.roic_pct != null ? h.roic_pct.toFixed(1) + "%" : "—"}</strong></td>
+              <td style="color:#059669;"><strong>${h.roe_pct != null ? h.roe_pct.toFixed(1) + "%" : "—"}</strong></td>
+              <td><strong>${h.roe_roic_multiple != null ? h.roe_roic_multiple.toFixed(2) + "x" : "—"}</strong></td>
               <td>${fmtX(h.median_3y)}</td>
               <td>${badge}</td>
             </tr>
@@ -1642,6 +1674,91 @@
           scales: {
             x: { grid: { display: false }, ticks: { maxTicksLimit: 10, font: { size: 11 } } },
             y: { grid: { color: "#f1f5f9" }, ticks: { callback: (v) => `${v}%`, font: { size: 11 } } },
+          },
+        },
+      });
+
+      // Quarterly ROIC & ROE Trend for selected stock
+      document.getElementById("roicTrendTitle").textContent = `${data.ticker} · Quarterly ROIC & ROE Trend (${rangeLabel})`;
+      const roicVals = qs.map((q) => q.roic_pct);
+      const roeVals = qs.map((q) => q.roe_pct);
+      const ctxRt = document.getElementById("roicTrendChart").getContext("2d");
+      if (roicTrendChart) roicTrendChart.destroy();
+      roicTrendChart = new Chart(ctxRt, {
+        type: "line",
+        data: {
+          labels,
+          datasets: [
+            { label: "TTM ROIC", data: roicVals, borderColor: "#3b5bdb", backgroundColor: "#3b5bdb", borderWidth: 2.2, pointRadius: 3, tension: 0.15, spanGaps: true },
+            { label: "TTM ROE", data: roeVals, borderColor: "#059669", backgroundColor: "#059669", borderWidth: 2.2, pointRadius: 3, tension: 0.15, spanGaps: true },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: "index", intersect: false },
+          plugins: {
+            legend: { position: "top", align: "end", labels: { boxWidth: 10, font: { size: 11 } } },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => `${ctx.dataset.label}: ${ctx.parsed.y != null ? ctx.parsed.y.toFixed(1) + "%" : "—"}`,
+              },
+            },
+          },
+          scales: {
+            x: { grid: { display: false }, ticks: { maxTicksLimit: 10, font: { size: 11 } } },
+            y: { grid: { color: "#f1f5f9" }, ticks: { callback: (v) => `${v}%`, font: { size: 11 } } },
+          },
+        },
+      });
+    }
+
+    function renderRoicCompareChart() {
+      const strip = document.getElementById("roicMultipleStrip");
+      strip.innerHTML = overviewData.holdings
+        .map((h, idx) => {
+          const color = getTickerColor(h.ticker, idx);
+          const mult = h.roe_roic_multiple != null ? `${h.roe_roic_multiple.toFixed(2)}x` : "—";
+          return `<div class="multi-chip"><span class="ticker-dot" style="background:${color};"></span><strong>${h.ticker}</strong> · ROE/ROIC <strong>${mult}</strong></div>`;
+        })
+        .join("");
+
+      const ctx = document.getElementById("roicCompareChart").getContext("2d");
+      if (roicCompareChart) roicCompareChart.destroy();
+
+      const labels = overviewData.holdings.map((h) => h.ticker);
+      const roics = overviewData.holdings.map((h) => h.roic_pct);
+      const roes = overviewData.holdings.map((h) => h.roe_pct);
+
+      roicCompareChart = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels,
+          datasets: [
+            { label: "TTM ROIC", data: roics, backgroundColor: "#3b5bdb", borderRadius: 6 },
+            { label: "TTM ROE", data: roes, backgroundColor: "#059669", borderRadius: 6 },
+          ],
+        },
+        plugins: [makeBarLabelPlugin((v) => `${Number(v).toFixed(0)}%`)],
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          layout: { padding: { top: 22 } },
+          plugins: {
+            legend: { position: "top", align: "end", labels: { boxWidth: 12, font: { size: 12 } } },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => `${ctx.dataset.label}: ${ctx.parsed.y != null ? ctx.parsed.y.toFixed(1) + "%" : "—"}`,
+              },
+            },
+          },
+          scales: {
+            x: { grid: { display: false } },
+            y: {
+              grid: { color: "#f1f5f9" },
+              grace: "14%",
+              ticks: { callback: (v) => `${v}%` },
+            },
           },
         },
       });
