@@ -1,4 +1,5 @@
 import os
+import time
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -172,8 +173,17 @@ def _extract_quarterly_eps_alphavantage(ticker: str) -> pd.Series:
     return pd.Series(dtype=float)
 
 
-def _extract_quarterly_eps_series(t: yf.Ticker, ticker: str = "") -> pd.Series:
-    """Extract historical quarterly Non-GAAP Reported EPS (in trading currency USD) indexed by report date."""
+def _extract_quarterly_eps_series(t: yf.Ticker, ticker: str = "", prefer_long_history: bool = False) -> pd.Series:
+    """Extract historical quarterly Non-GAAP Reported EPS (in trading currency USD) indexed by report date.
+    When prefer_long_history=True and ALPHA_VANTAGE_API_KEY is set, uses Alpha Vantage EARNINGS (10-25Y)
+    merged with Yahoo Finance's latest quarters for maximum depth and freshness.
+    """
+    av_series = pd.Series(dtype=float)
+    if prefer_long_history and ticker and os.environ.get("ALPHA_VANTAGE_API_KEY", "").strip():
+        av_series = _extract_quarterly_eps_alphavantage(ticker)
+        time.sleep(1.2)  # Respect Alpha Vantage free-tier per-second rate limit
+
+    yh_series = pd.Series(dtype=float)
     try:
         ed = t.get_earnings_dates(limit=32)
     except Exception:
@@ -182,13 +192,10 @@ def _extract_quarterly_eps_series(t: yf.Ticker, ticker: str = "") -> pd.Series:
     if ed is not None and not ed.empty and "Reported EPS" in ed.columns:
         df = ed[["Reported EPS"]].dropna().copy()
         if not df.empty:
-            # Strip timezone and normalize to date
             idx = pd.to_datetime(df.index).tz_localize(None).normalize()
             df.index = idx
             df = df.sort_index()
-            # Keep last value if duplicate dates exist
             df = df[~df.index.duplicated(keep="last")]
-            # Deduplicate reports within 45 days (sometimes Yahoo lists two dates for one quarter)
             cleaned_dates = []
             cleaned_vals = []
             for dt, val in df["Reported EPS"].items():
@@ -202,15 +209,24 @@ def _extract_quarterly_eps_series(t: yf.Ticker, ticker: str = "") -> pd.Series:
                     cleaned_dates.append(dt)
                     cleaned_vals.append(fval)
             if len(cleaned_vals) >= 4:
-                return pd.Series(cleaned_vals, index=pd.DatetimeIndex(cleaned_dates), name="eps")
+                yh_series = pd.Series(cleaned_vals, index=pd.DatetimeIndex(cleaned_dates), name="eps")
 
-    # Fallback to Alpha Vantage free EARNINGS endpoint if configured
+    if not av_series.empty and not yh_series.empty:
+        # Use Alpha Vantage for older history before Yahoo's earliest quarter, Yahoo for recent quarters
+        cutoff = yh_series.index.min() - pd.Timedelta(days=45)
+        older = av_series[av_series.index < cutoff]
+        combined = pd.concat([older, yh_series]).sort_index()
+        return combined[~combined.index.duplicated(keep="last")]
+    if not av_series.empty:
+        return av_series
+    if not yh_series.empty:
+        return yh_series
     if ticker:
         return _extract_quarterly_eps_alphavantage(ticker)
     return pd.Series(dtype=float)
 
 
-def backfill_trailing_pe(ticker: str, years: int = 5) -> int:
+def backfill_trailing_pe(ticker: str, years: int = 10) -> int:
     """Backfill daily historical Trailing P/E over the past `years` years.
     Uses split-adjusted daily close prices divided by rolling 4-quarter Reported EPS (in USD).
     Preserves any existing forward_pe / peg_ratio values already in SQLite.
@@ -228,7 +244,7 @@ def backfill_trailing_pe(ticker: str, years: int = 5) -> int:
     prices = prices[~prices.index.duplicated(keep="last")].sort_index()
 
     # 2. Quarterly EPS -> rolling 4-quarter TTM EPS
-    q_eps = _extract_quarterly_eps_series(t, ticker=ticker)
+    q_eps = _extract_quarterly_eps_series(t, ticker=ticker, prefer_long_history=(years > 5))
     ttm_eps_series = q_eps.rolling(4).sum().dropna() if len(q_eps) >= 4 else pd.Series(dtype=float)
 
     rows: List[Dict[str, Any]] = []
@@ -307,7 +323,7 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser(description="Fetch valuation data for holdings.")
     parser.add_argument("--backfill", action="store_true", help="Backfill 5Y historical Trailing P/E")
-    parser.add_argument("--years", type=int, default=5, help="Years of history to backfill (default: 5)")
+    parser.add_argument("--years", type=int, default=10, help="Years of history to backfill (default: 10)")
     args = parser.parse_args()
 
     out = refresh_all(backfill=args.backfill, years=args.years)

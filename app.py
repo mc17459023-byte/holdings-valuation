@@ -34,6 +34,8 @@ def _start_date_for_range(rng: str) -> Optional[str]:
         return (today - timedelta(days=365 * 3 + 1)).strftime("%Y-%m-%d")
     if rng == "5Y":
         return (today - timedelta(days=365 * 5 + 2)).strftime("%Y-%m-%d")
+    if rng == "10Y":
+        return (today - timedelta(days=365 * 10 + 3)).strftime("%Y-%m-%d")
     return None  # All
 
 
