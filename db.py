@@ -1,0 +1,267 @@
+import sqlite3
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+DB_PATH = Path(__file__).parent / "data" / "valuation.db"
+
+DEFAULT_HOLDINGS = [
+    {"ticker": "NVDA", "name": "NVIDIA Corporation", "shares": 96.8093, "weight": 17.9},
+    {"ticker": "TSM", "name": "Taiwan Semiconductor Manufacturing", "shares": 36.0, "weight": 16.7},
+    {"ticker": "AVGO", "name": "Broadcom Inc.", "shares": 27.7786, "weight": 14.2},
+    {"ticker": "MSFT", "name": "Microsoft Corporation", "shares": 18.0, "weight": 10.6},
+    {"ticker": "GOOG", "name": "Alphabet Inc.", "shares": 27.0, "weight": 9.8},
+    {"ticker": "SOFI", "name": "SoFi Technologies, Inc.", "shares": 482.0, "weight": 8.3},
+    {"ticker": "GRAB", "name": "Grab Holdings Limited", "shares": 2051.2324, "weight": 7.3},
+    {"ticker": "TSLA", "name": "Tesla, Inc.", "shares": 10.0, "weight": 5.1},
+]
+
+
+def get_conn() -> sqlite3.Connection:
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def init_db() -> None:
+    with get_conn() as conn:
+        conn.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS holdings (
+                ticker TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                shares REAL DEFAULT 0,
+                weight REAL DEFAULT 0,
+                custom_cagr_3y REAL,
+                active INTEGER DEFAULT 1,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS daily_valuations (
+                ticker TEXT NOT NULL,
+                date TEXT NOT NULL,
+                price REAL,
+                trailing_eps REAL,
+                forward_eps REAL,
+                trailing_pe REAL,
+                forward_pe REAL,
+                peg_ratio REAL,
+                peg_source TEXT,
+                eps_growth_pct REAL,
+                market_cap REAL,
+                data_source TEXT DEFAULT 'yfinance',
+                updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (ticker, date)
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_daily_val_ticker_date
+                ON daily_valuations (ticker, date);
+
+            CREATE TABLE IF NOT EXISTS meta (
+                key TEXT PRIMARY KEY,
+                value TEXT
+            );
+            """
+        )
+
+        # Migrate existing DBs to add custom_cagr_3y if missing
+        cols = [r[1] for r in conn.execute("PRAGMA table_info(holdings)").fetchall()]
+        if "custom_cagr_3y" not in cols:
+            conn.execute("ALTER TABLE holdings ADD COLUMN custom_cagr_3y REAL")
+
+        # Seed default holdings if table is empty
+        count = conn.execute("SELECT COUNT(*) FROM holdings").fetchone()[0]
+        if count == 0:
+            conn.executemany(
+                "INSERT INTO holdings (ticker, name, shares, weight, active) VALUES (:ticker, :name, :shares, :weight, 1)",
+                DEFAULT_HOLDINGS,
+            )
+
+
+def get_holdings(active_only: bool = True) -> List[Dict[str, Any]]:
+    with get_conn() as conn:
+        q = "SELECT ticker, name, shares, weight, custom_cagr_3y, active FROM holdings"
+        if active_only:
+            q += " WHERE active = 1"
+        q += " ORDER BY weight DESC, ticker ASC"
+        return [dict(r) for r in conn.execute(q).fetchall()]
+
+
+def set_custom_cagr(ticker: str, cagr: Optional[float]) -> None:
+    ticker = ticker.strip().upper()
+    with get_conn() as conn:
+        conn.execute(
+            "UPDATE holdings SET custom_cagr_3y = ? WHERE ticker = ?",
+            (cagr, ticker),
+        )
+
+
+def upsert_holding(ticker: str, name: str, shares: float = 0.0, weight: float = 0.0) -> None:
+    ticker = ticker.strip().upper()
+    with get_conn() as conn:
+        conn.execute(
+            """
+            INSERT INTO holdings (ticker, name, shares, weight, active)
+            VALUES (?, ?, ?, ?, 1)
+            ON CONFLICT(ticker) DO UPDATE SET
+                name = COALESCE(NULLIF(excluded.name, ''), holdings.name),
+                shares = excluded.shares,
+                weight = excluded.weight,
+                active = 1
+            """,
+            (ticker, name or ticker, shares, weight),
+        )
+
+
+def remove_holding(ticker: str) -> None:
+    ticker = ticker.strip().upper()
+    with get_conn() as conn:
+        conn.execute("UPDATE holdings SET active = 0 WHERE ticker = ?", (ticker,))
+
+
+def upsert_daily_valuation(row: Dict[str, Any], preserve_existing_forward: bool = True) -> None:
+    """Insert or update a valuation row.
+    When backfilling trailing P/E, preserve_existing_forward=True prevents overwriting
+    logged or CSV-imported forward_pe / peg_ratio with NULL.
+    """
+    with get_conn() as conn:
+        if preserve_existing_forward:
+            conn.execute(
+                """
+                INSERT INTO daily_valuations (
+                    ticker, date, price, trailing_eps, forward_eps,
+                    trailing_pe, forward_pe, peg_ratio, peg_source,
+                    eps_growth_pct, market_cap, data_source, updated_at
+                ) VALUES (
+                    :ticker, :date, :price, :trailing_eps, :forward_eps,
+                    :trailing_pe, :forward_pe, :peg_ratio, :peg_source,
+                    :eps_growth_pct, :market_cap, :data_source, CURRENT_TIMESTAMP
+                )
+                ON CONFLICT(ticker, date) DO UPDATE SET
+                    price = COALESCE(excluded.price, daily_valuations.price),
+                    trailing_eps = COALESCE(excluded.trailing_eps, daily_valuations.trailing_eps),
+                    forward_eps = COALESCE(excluded.forward_eps, daily_valuations.forward_eps),
+                    trailing_pe = COALESCE(excluded.trailing_pe, daily_valuations.trailing_pe),
+                    forward_pe = COALESCE(excluded.forward_pe, daily_valuations.forward_pe),
+                    peg_ratio = COALESCE(excluded.peg_ratio, daily_valuations.peg_ratio),
+                    peg_source = COALESCE(excluded.peg_source, daily_valuations.peg_source),
+                    eps_growth_pct = COALESCE(excluded.eps_growth_pct, daily_valuations.eps_growth_pct),
+                    market_cap = COALESCE(excluded.market_cap, daily_valuations.market_cap),
+                    data_source = CASE
+                        WHEN excluded.forward_pe IS NOT NULL THEN excluded.data_source
+                        ELSE daily_valuations.data_source
+                    END,
+                    updated_at = CURRENT_TIMESTAMP
+                """,
+                row,
+            )
+        else:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO daily_valuations (
+                    ticker, date, price, trailing_eps, forward_eps,
+                    trailing_pe, forward_pe, peg_ratio, peg_source,
+                    eps_growth_pct, market_cap, data_source, updated_at
+                ) VALUES (
+                    :ticker, :date, :price, :trailing_eps, :forward_eps,
+                    :trailing_pe, :forward_pe, :peg_ratio, :peg_source,
+                    :eps_growth_pct, :market_cap, :data_source, CURRENT_TIMESTAMP
+                )
+                """,
+                row,
+            )
+
+
+def bulk_upsert_valuations(rows: List[Dict[str, Any]]) -> int:
+    if not rows:
+        return 0
+    with get_conn() as conn:
+        conn.executemany(
+            """
+            INSERT INTO daily_valuations (
+                ticker, date, price, trailing_eps, forward_eps,
+                trailing_pe, forward_pe, peg_ratio, peg_source,
+                eps_growth_pct, market_cap, data_source, updated_at
+            ) VALUES (
+                :ticker, :date, :price, :trailing_eps, :forward_eps,
+                :trailing_pe, :forward_pe, :peg_ratio, :peg_source,
+                :eps_growth_pct, :market_cap, :data_source, CURRENT_TIMESTAMP
+            )
+            ON CONFLICT(ticker, date) DO UPDATE SET
+                price = COALESCE(excluded.price, daily_valuations.price),
+                trailing_eps = COALESCE(excluded.trailing_eps, daily_valuations.trailing_eps),
+                forward_eps = COALESCE(excluded.forward_eps, daily_valuations.forward_eps),
+                trailing_pe = COALESCE(excluded.trailing_pe, daily_valuations.trailing_pe),
+                forward_pe = COALESCE(excluded.forward_pe, daily_valuations.forward_pe),
+                peg_ratio = COALESCE(excluded.peg_ratio, daily_valuations.peg_ratio),
+                peg_source = COALESCE(excluded.peg_source, daily_valuations.peg_source),
+                eps_growth_pct = COALESCE(excluded.eps_growth_pct, daily_valuations.eps_growth_pct),
+                market_cap = COALESCE(excluded.market_cap, daily_valuations.market_cap),
+                updated_at = CURRENT_TIMESTAMP
+            """,
+            rows,
+        )
+    return len(rows)
+
+
+def get_history(ticker: str, start_date: Optional[str] = None) -> List[Dict[str, Any]]:
+    with get_conn() as conn:
+        if start_date:
+            rows = conn.execute(
+                """
+                SELECT date, price, trailing_eps, forward_eps, trailing_pe,
+                       forward_pe, peg_ratio, peg_source, eps_growth_pct, data_source
+                FROM daily_valuations
+                WHERE ticker = ? AND date >= ?
+                ORDER BY date ASC
+                """,
+                (ticker.upper(), start_date),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                """
+                SELECT date, price, trailing_eps, forward_eps, trailing_pe,
+                       forward_pe, peg_ratio, peg_source, eps_growth_pct, data_source
+                FROM daily_valuations
+                WHERE ticker = ?
+                ORDER BY date ASC
+                """,
+                (ticker.upper(),),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+
+def get_latest_snapshot(ticker: str) -> Optional[Dict[str, Any]]:
+    with get_conn() as conn:
+        row = conn.execute(
+            """
+            SELECT * FROM daily_valuations
+            WHERE ticker = ?
+            ORDER BY date DESC
+            LIMIT 1
+            """,
+            (ticker.upper(),),
+        ).fetchone()
+        return dict(row) if row else None
+
+
+def get_forward_pe_days_count() -> int:
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT COUNT(DISTINCT date) FROM daily_valuations WHERE forward_pe IS NOT NULL"
+        ).fetchone()
+        return int(row[0]) if row else 0
+
+
+def set_meta(key: str, value: str) -> None:
+    with get_conn() as conn:
+        conn.execute(
+            "INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)",
+            (key, value),
+        )
+
+
+def get_meta(key: str) -> Optional[str]:
+    with get_conn() as conn:
+        row = conn.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
+        return row[0] if row else None
