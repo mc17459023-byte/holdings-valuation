@@ -677,6 +677,13 @@
           <div class="card-title">Capital Efficiency · ROIC, ROE &amp; ROE/ROIC Multiple</div>
           <div class="card-subtitle">TTM ROIC (NOPAT ÷ Avg Invested Capital), TTM ROE (Net Income ÷ Avg Equity), and ROE ÷ ROIC multiple (~1.0x = pure operating return; &gt;1.5x = leverage-amplified)</div>
         </div>
+        <div class="pill-group" id="roicRangePills">
+          <button class="pill" data-q="4">1Y</button>
+          <button class="pill" data-q="8">2Y</button>
+          <button class="pill" data-q="12">3Y</button>
+          <button class="pill active" data-q="20">5Y</button>
+          <button class="pill" data-q="999">All</button>
+        </div>
       </div>
 
       <div class="multi-summary-strip" id="roicMultipleStrip"></div>
@@ -688,6 +695,7 @@
         </div>
         <div>
           <div class="sub-chart-title" id="roicTrendTitle">Quarterly ROIC &amp; ROE Trend (%)</div>
+          <div class="ticker-strip" id="roicTickerStrip" style="margin-bottom:10px;"></div>
           <div class="bar-chart-box"><canvas id="roicTrendChart"></canvas></div>
         </div>
       </div>
@@ -760,6 +768,8 @@
     let roicTrendChart = null;
     let selectedFundTicker = "NVDA";
     let selectedFundQuarters = 20;
+    let selectedRoicTicker = "NVDA";
+    let selectedRoicQuarters = 20;
 
     const LS_CAGR_KEY = "hv_custom_cagr_v1";
     const LS_CSV_KEY = "hv_csv_forward_pe_v1";
@@ -937,11 +947,12 @@
 
       renderTickerStrip();
       renderFundTickerStrip();
+      renderRoicTickerStrip();
       renderTable();
       renderCompareChart();
       renderEpsCompareChart();
       renderRoicCompareChart();
-      await Promise.all([loadHistory(), loadFundamentals()]);
+      await Promise.all([loadHistory(), loadFundamentals(), loadRoicTrend()]);
     }
 
     function renderTickerStrip() {
@@ -1677,9 +1688,62 @@
           },
         },
       });
+    }
 
-      // Quarterly ROIC & ROE Trend for selected stock
+    function renderRoicTickerStrip() {
+      const strip = document.getElementById("roicTickerStrip");
+      const tickers = overviewData.holdings.map((h) => h.ticker);
+      if (!tickers.includes(selectedRoicTicker)) {
+        selectedRoicTicker = tickers[0] || "NVDA";
+      }
+      strip.innerHTML = tickers
+        .map((sym, idx) => {
+          const active = sym === selectedRoicTicker;
+          const color = getTickerColor(sym, idx);
+          return `
+            <button class="ticker-pill ${active ? "active" : ""}"
+                    style="padding:4px 9px;font-size:12px;${active ? `background:${color};border-color:${color};` : ""}"
+                    onclick="selectRoicTicker('${sym}')">
+              <span class="ticker-dot" style="background:${active ? "#fff" : color};"></span>
+              ${sym}
+            </button>
+          `;
+        })
+        .join("");
+    }
+
+    function selectRoicTicker(sym) {
+      selectedRoicTicker = sym;
+      renderRoicTickerStrip();
+      loadRoicTrend();
+    }
+
+    document.querySelectorAll("#roicRangePills .pill").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#roicRangePills .pill").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        selectedRoicQuarters = parseInt(btn.dataset.q, 10) || 20;
+        loadRoicTrend();
+      });
+    });
+
+    async function loadRoicTrend() {
+      let data;
+      if (staticBundle && staticBundle.fundamentals && staticBundle.fundamentals[selectedRoicTicker]) {
+        data = staticBundle.fundamentals[selectedRoicTicker];
+      } else if (staticBundle) {
+        data = { ticker: selectedRoicTicker, name: selectedRoicTicker, quarters: [] };
+      } else {
+        const res = await fetch(`/api/fundamentals/${selectedRoicTicker}`);
+        data = await res.json();
+      }
+
+      const allQs = data.quarters || [];
+      const qs = selectedRoicQuarters >= allQs.length ? allQs : allQs.slice(-selectedRoicQuarters);
+      const rangeLabel = selectedRoicQuarters >= 999 ? "All" : `${selectedRoicQuarters / 4}Y`;
       document.getElementById("roicTrendTitle").textContent = `${data.ticker} · Quarterly ROIC & ROE Trend (${rangeLabel})`;
+
+      const labels = qs.map((q) => fmtQuarterLabel(q.fiscal_date));
       const roicVals = qs.map((q) => q.roic_pct);
       const roeVals = qs.map((q) => q.roe_pct);
       const ctxRt = document.getElementById("roicTrendChart").getContext("2d");
