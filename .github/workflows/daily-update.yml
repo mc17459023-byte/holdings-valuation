@@ -1,0 +1,45 @@
+name: Daily Valuation Update (08:00 Taipei)
+
+on:
+  schedule:
+    # 00:00 UTC = 08:00 AM Taipei time (UTC+8), every day
+    - cron: "0 0 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-valuations:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Fetch daily Non-GAAP valuations
+        env:
+          ALPHA_VANTAGE_API_KEY: ${{ secrets.ALPHA_VANTAGE_API_KEY }}
+        run: python fetcher.py
+
+      - name: Build static GitHub Pages bundle
+        run: python build_static.py
+
+      - name: Commit & push updated valuation data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/valuation.db docs/data.json docs/index.html
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: daily valuation update $(date -u +'%Y-%m-%d')"
+            git push
+          else
+            echo "No changes to commit."
+          fi
