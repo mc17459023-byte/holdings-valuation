@@ -283,8 +283,129 @@ def backfill_trailing_pe(ticker: str, years: int = 10) -> int:
     return db.bulk_upsert_valuations(rows)
 
 
-def refresh_all(backfill: bool = False, years: int = 5) -> Dict[str, Any]:
-    """Refresh all active holdings. If backfill=True, also backfill 3-5Y Trailing P/E."""
+def fetch_quarterly_financials(ticker: str, use_alphavantage: bool = False) -> int:
+    """Fetch quarterly Revenue, Revenue YoY (%), Gross/Operating/Net Margins (%) and store in SQLite.
+    - When use_alphavantage=True (and ALPHA_VANTAGE_API_KEY is set), fetches up to 28 quarters from
+      Alpha Vantage INCOME_STATEMENT to populate 5+ years of YoY growth and margins.
+    - Also merges any newer quarters from Yahoo Finance quarterly_income_stmt so daily cloud runs
+      automatically pick up new earnings quarters without consuming Alpha Vantage quota.
+    """
+    ticker = ticker.strip().upper()
+    records: Dict[str, Dict[str, Any]] = {}
+
+    # Seed from existing DB rows first so YoY calculation always has 4-quarter-ago revenue
+    for existing in db.get_quarterly_financials(ticker, limit=40):
+        records[existing["fiscal_date"]] = {
+            "fiscal_date": existing["fiscal_date"],
+            "revenue": existing.get("revenue"),
+            "gross_profit": None,
+            "operating_income": None,
+            "net_income": None,
+            "gross_margin_pct": existing.get("gross_margin_pct"),
+            "operating_margin_pct": existing.get("operating_margin_pct"),
+            "net_margin_pct": existing.get("net_margin_pct"),
+            "currency": existing.get("currency") or "USD",
+            "data_source": existing.get("data_source") or "alphavantage",
+        }
+
+    # 1. Alpha Vantage INCOME_STATEMENT (20+ years of quarterly filings)
+    api_key = os.environ.get("ALPHA_VANTAGE_API_KEY", "").strip()
+    if use_alphavantage and api_key:
+        try:
+            resp = requests.get(
+                "https://www.alphavantage.co/query",
+                params={"function": "INCOME_STATEMENT", "symbol": ticker, "apikey": api_key},
+                timeout=20,
+            ).json()
+            qreports = resp.get("quarterlyReports") or []
+            for q in qreports[:28]:
+                fdate = (q.get("fiscalDateEnding") or "").strip()[:10]
+                if not fdate:
+                    continue
+                rev = _safe_float(q.get("totalRevenue"))
+                gp = _safe_float(q.get("grossProfit"))
+                oi = _safe_float(q.get("operatingIncome"))
+                ni = _safe_float(q.get("netIncome"))
+                ccy = q.get("reportedCurrency") or "USD"
+                if rev is None or rev <= 0:
+                    continue
+                records[fdate] = {
+                    "fiscal_date": fdate,
+                    "revenue": rev,
+                    "gross_margin_pct": round((gp / rev) * 100.0, 1) if gp is not None else None,
+                    "operating_margin_pct": round((oi / rev) * 100.0, 1) if oi is not None else None,
+                    "net_margin_pct": round((ni / rev) * 100.0, 1) if ni is not None else None,
+                    "currency": ccy,
+                    "data_source": "alphavantage",
+                }
+            time.sleep(1.2)
+        except Exception:
+            pass
+
+    # 2. Merge latest quarters from Yahoo Finance (keeps cloud runs fresh after new earnings)
+    try:
+        t = yf.Ticker(ticker)
+        qi = t.quarterly_income_stmt
+        ccy = (t.info or {}).get("financialCurrency") or "USD"
+        if qi is not None and not qi.empty:
+            for col in qi.columns:
+                fdate = pd.to_datetime(col).strftime("%Y-%m-%d")
+                # Only add from Yahoo if not already populated by Alpha Vantage (avoids currency mismatch)
+                if fdate in records and records[fdate].get("data_source") == "alphavantage":
+                    continue
+                rev = _safe_float(qi.loc["Total Revenue", col]) if "Total Revenue" in qi.index else None
+                gp = _safe_float(qi.loc["Gross Profit", col]) if "Gross Profit" in qi.index else None
+                oi = _safe_float(qi.loc["Operating Income", col]) if "Operating Income" in qi.index else None
+                ni = _safe_float(qi.loc["Net Income", col]) if "Net Income" in qi.index else None
+                if rev is None or rev <= 0:
+                    continue
+                records[fdate] = {
+                    "fiscal_date": fdate,
+                    "revenue": rev,
+                    "gross_margin_pct": round((gp / rev) * 100.0, 1) if gp is not None else None,
+                    "operating_margin_pct": round((oi / rev) * 100.0, 1) if oi is not None else None,
+                    "net_margin_pct": round((ni / rev) * 100.0, 1) if ni is not None else None,
+                    "currency": ccy,
+                    "data_source": "yfinance",
+                }
+    except Exception:
+        pass
+
+    # Compute Revenue YoY (%) using the quarter ~1 year earlier (index i - 4 in sorted order)
+    sorted_dates = sorted(records.keys())
+    rows_to_save: List[Dict[str, Any]] = []
+    for idx, fdate in enumerate(sorted_dates):
+        rec = records[fdate]
+        rev = rec.get("revenue")
+        yoy: Optional[float] = None
+        if rev and rev > 0 and idx >= 4:
+            prev_date = sorted_dates[idx - 4]
+            # Verify ~1 year apart (between 330 and 400 days) and same currency
+            days_diff = (pd.to_datetime(fdate) - pd.to_datetime(prev_date)).days
+            prev_rec = records[prev_date]
+            prev_rev = prev_rec.get("revenue")
+            if 320 <= days_diff <= 410 and prev_rev and prev_rev > 0 and prev_rec.get("currency") == rec.get("currency"):
+                yoy = round(((rev / prev_rev) - 1.0) * 100.0, 1)
+
+        rows_to_save.append(
+            {
+                "ticker": ticker,
+                "fiscal_date": fdate,
+                "revenue": rev,
+                "revenue_yoy_pct": yoy,
+                "gross_margin_pct": rec.get("gross_margin_pct"),
+                "operating_margin_pct": rec.get("operating_margin_pct"),
+                "net_margin_pct": rec.get("net_margin_pct"),
+                "currency": rec.get("currency") or "USD",
+                "data_source": rec.get("data_source") or "alphavantage",
+            }
+        )
+
+    return db.bulk_upsert_quarterly_financials(rows_to_save)
+
+
+def refresh_all(backfill: bool = False, years: int = 5, backfill_fundamentals: bool = False) -> Dict[str, Any]:
+    """Refresh all active holdings. If backfill=True, also backfill Trailing P/E."""
     db.init_db()
     holdings = db.get_holdings(active_only=True)
     results = []
@@ -296,11 +417,13 @@ def refresh_all(backfill: bool = False, years: int = 5) -> Dict[str, Any]:
             backfilled = 0
             if backfill:
                 backfilled = backfill_trailing_pe(sym, years=years)
+            q_count = fetch_quarterly_financials(sym, use_alphavantage=backfill_fundamentals)
             snap = fetch_snapshot(sym)
             results.append(
                 {
                     "ticker": sym,
                     "backfilled_days": backfilled,
+                    "quarterly_rows": q_count,
                     "snapshot": snap["row"],
                 }
             )
@@ -322,9 +445,10 @@ if __name__ == "__main__":
     import json
 
     parser = argparse.ArgumentParser(description="Fetch valuation data for holdings.")
-    parser.add_argument("--backfill", action="store_true", help="Backfill 5Y historical Trailing P/E")
+    parser.add_argument("--backfill", action="store_true", help="Backfill historical Trailing P/E")
     parser.add_argument("--years", type=int, default=10, help="Years of history to backfill (default: 10)")
+    parser.add_argument("--fundamentals", action="store_true", help="Backfill 5Y quarterly Revenue YoY & Margins via Alpha Vantage")
     args = parser.parse_args()
 
-    out = refresh_all(backfill=args.backfill, years=args.years)
+    out = refresh_all(backfill=args.backfill, years=args.years, backfill_fundamentals=args.fundamentals)
     print(json.dumps(out, indent=2))

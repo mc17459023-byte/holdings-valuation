@@ -21,15 +21,18 @@ def build() -> None:
         h["shares"] = 0
 
     history = {}
+    fundamentals = {}
     for h in overview["holdings"]:
         sym = h["ticker"]
         history[sym] = client.get(f"/api/history/{sym}?range=ALL").get_json()
+        fundamentals[sym] = client.get(f"/api/fundamentals/{sym}").get_json()
     history["PORTFOLIO"] = client.get("/api/history/PORTFOLIO?range=ALL").get_json()
 
     bundle = {
         "mode": "static",
         "overview": overview,
         "history": history,
+        "fundamentals": fundamentals,
     }
 
     (DOCS_DIR / "data.json").write_text(json.dumps(bundle, separators=(",", ":")), encoding="utf-8")

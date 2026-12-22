@@ -5,14 +5,14 @@ from typing import Any, Dict, List, Optional
 DB_PATH = Path(__file__).parent / "data" / "valuation.db"
 
 DEFAULT_HOLDINGS = [
-    {"ticker": "NVDA", "name": "NVIDIA Corporation", "shares": 0.0, "weight": 17.9},
-    {"ticker": "TSM", "name": "Taiwan Semiconductor Manufacturing", "shares": 0.0, "weight": 16.7},
-    {"ticker": "AVGO", "name": "Broadcom Inc.", "shares": 0.0, "weight": 14.2},
-    {"ticker": "MSFT", "name": "Microsoft Corporation", "shares": 0.0, "weight": 10.6},
-    {"ticker": "GOOG", "name": "Alphabet Inc.", "shares": 0.0, "weight": 9.8},
-    {"ticker": "SOFI", "name": "SoFi Technologies, Inc.", "shares": 0.0, "weight": 8.3},
-    {"ticker": "GRAB", "name": "Grab Holdings Limited", "shares": 0.0, "weight": 7.3},
-    {"ticker": "TSLA", "name": "Tesla, Inc.", "shares": 0.0, "weight": 5.1},
+    {"ticker": "NVDA", "name": "NVIDIA Corporation", "shares": 96.8093, "weight": 17.9},
+    {"ticker": "TSM", "name": "Taiwan Semiconductor Manufacturing", "shares": 36.0, "weight": 16.7},
+    {"ticker": "AVGO", "name": "Broadcom Inc.", "shares": 27.7786, "weight": 14.2},
+    {"ticker": "MSFT", "name": "Microsoft Corporation", "shares": 18.0, "weight": 10.6},
+    {"ticker": "GOOG", "name": "Alphabet Inc.", "shares": 27.0, "weight": 9.8},
+    {"ticker": "SOFI", "name": "SoFi Technologies, Inc.", "shares": 482.0, "weight": 8.3},
+    {"ticker": "GRAB", "name": "Grab Holdings Limited", "shares": 2051.2324, "weight": 7.3},
+    {"ticker": "TSLA", "name": "Tesla, Inc.", "shares": 10.0, "weight": 5.1},
 ]
 
 
@@ -61,6 +61,23 @@ def init_db() -> None:
                 key TEXT PRIMARY KEY,
                 value TEXT
             );
+
+            CREATE TABLE IF NOT EXISTS quarterly_financials (
+                ticker TEXT NOT NULL,
+                fiscal_date TEXT NOT NULL,
+                revenue REAL,
+                revenue_yoy_pct REAL,
+                gross_margin_pct REAL,
+                operating_margin_pct REAL,
+                net_margin_pct REAL,
+                currency TEXT DEFAULT 'USD',
+                data_source TEXT DEFAULT 'alphavantage',
+                updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (ticker, fiscal_date)
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_qfin_ticker_date
+                ON quarterly_financials (ticker, fiscal_date);
             """
         )
 
@@ -265,3 +282,51 @@ def get_meta(key: str) -> Optional[str]:
     with get_conn() as conn:
         row = conn.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
         return row[0] if row else None
+
+
+def bulk_upsert_quarterly_financials(rows: List[Dict[str, Any]]) -> int:
+    if not rows:
+        return 0
+    with get_conn() as conn:
+        conn.executemany(
+            """
+            INSERT INTO quarterly_financials (
+                ticker, fiscal_date, revenue, revenue_yoy_pct,
+                gross_margin_pct, operating_margin_pct, net_margin_pct,
+                currency, data_source, updated_at
+            ) VALUES (
+                :ticker, :fiscal_date, :revenue, :revenue_yoy_pct,
+                :gross_margin_pct, :operating_margin_pct, :net_margin_pct,
+                :currency, :data_source, CURRENT_TIMESTAMP
+            )
+            ON CONFLICT(ticker, fiscal_date) DO UPDATE SET
+                revenue = COALESCE(excluded.revenue, quarterly_financials.revenue),
+                revenue_yoy_pct = COALESCE(excluded.revenue_yoy_pct, quarterly_financials.revenue_yoy_pct),
+                gross_margin_pct = COALESCE(excluded.gross_margin_pct, quarterly_financials.gross_margin_pct),
+                operating_margin_pct = COALESCE(excluded.operating_margin_pct, quarterly_financials.operating_margin_pct),
+                net_margin_pct = COALESCE(excluded.net_margin_pct, quarterly_financials.net_margin_pct),
+                currency = COALESCE(excluded.currency, quarterly_financials.currency),
+                data_source = excluded.data_source,
+                updated_at = CURRENT_TIMESTAMP
+            """,
+            rows,
+        )
+    return len(rows)
+
+
+def get_quarterly_financials(ticker: str, limit: int = 20) -> List[Dict[str, Any]]:
+    with get_conn() as conn:
+        rows = conn.execute(
+            """
+            SELECT fiscal_date, revenue, revenue_yoy_pct,
+                   gross_margin_pct, operating_margin_pct, net_margin_pct,
+                   currency, data_source
+            FROM quarterly_financials
+            WHERE ticker = ?
+            ORDER BY fiscal_date DESC
+            LIMIT ?
+            """,
+            (ticker.upper(), limit),
+        ).fetchall()
+        # Return chronologically ascending for charting
+        return [dict(r) for r in reversed(rows)]

@@ -265,6 +265,20 @@ def api_history(ticker: str):
     )
 
 
+@app.route("/api/fundamentals/<ticker>")
+def api_fundamentals(ticker: str):
+    sym = ticker.strip().upper()
+    rows = db.get_quarterly_financials(sym, limit=20)
+    holding = next((h for h in db.get_holdings(active_only=False) if h["ticker"] == sym), None)
+    return jsonify(
+        {
+            "ticker": sym,
+            "name": holding["name"] if holding else sym,
+            "quarters": rows,
+        }
+    )
+
+
 @app.route("/api/refresh", methods=["POST"])
 def api_refresh():
     payload = request.get_json(silent=True) or {}
