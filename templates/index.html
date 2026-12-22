@@ -633,8 +633,15 @@
     <div class="card section">
       <div class="card-header">
         <div>
-          <div class="card-title" id="fundTitle">Quarterly Revenue YoY &amp; Margins (5 Years)</div>
-          <div class="card-subtitle" id="fundSubtitle">Reported quarterly revenue YoY growth and Gross / Operating / Net margin trends (GAAP filings, up to 20 quarters)</div>
+          <div class="card-title" id="fundTitle">Quarterly Revenue YoY &amp; Margins</div>
+          <div class="card-subtitle" id="fundSubtitle">Reported quarterly revenue YoY growth and Gross / Operating / Net margin trends (GAAP filings)</div>
+        </div>
+        <div class="pill-group" id="fundRangePills">
+          <button class="pill" data-q="4">1Y</button>
+          <button class="pill" data-q="8">2Y</button>
+          <button class="pill" data-q="12">3Y</button>
+          <button class="pill active" data-q="20">5Y</button>
+          <button class="pill" data-q="999">All</button>
         </div>
       </div>
 
@@ -724,6 +731,7 @@
     let revYoyChart = null;
     let marginChart = null;
     let selectedFundTicker = "NVDA";
+    let selectedFundQuarters = 20;
 
     const LS_CAGR_KEY = "hv_custom_cagr_v1";
     const LS_CSV_KEY = "hv_csv_forward_pe_v1";
@@ -1529,6 +1537,15 @@
       return `${y} Q${q}`;
     }
 
+    document.querySelectorAll("#fundRangePills .pill").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#fundRangePills .pill").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        selectedFundQuarters = parseInt(btn.dataset.q, 10) || 20;
+        loadFundamentals();
+      });
+    });
+
     async function loadFundamentals() {
       let data;
       if (staticBundle && staticBundle.fundamentals && staticBundle.fundamentals[selectedFundTicker]) {
@@ -1540,8 +1557,10 @@
         data = await res.json();
       }
 
-      const qs = data.quarters || [];
-      document.getElementById("fundTitle").textContent = `${data.ticker} · Quarterly Revenue YoY & Margins (5 Years)`;
+      const allQs = data.quarters || [];
+      const qs = selectedFundQuarters >= allQs.length ? allQs : allQs.slice(-selectedFundQuarters);
+      const rangeLabel = selectedFundQuarters >= 999 ? "All" : `${selectedFundQuarters / 4}Y`;
+      document.getElementById("fundTitle").textContent = `${data.ticker} · Quarterly Revenue YoY & Margins (${rangeLabel})`;
       document.getElementById("fundSubtitle").textContent =
         `${data.name} · ${qs.length} quarters shown (GAAP filings)`;
 
