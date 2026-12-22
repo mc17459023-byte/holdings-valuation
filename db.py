@@ -5,14 +5,14 @@ from typing import Any, Dict, List, Optional
 DB_PATH = Path(__file__).parent / "data" / "valuation.db"
 
 DEFAULT_HOLDINGS = [
-    {"ticker": "NVDA", "name": "NVIDIA Corporation", "shares": 96.8093, "weight": 17.9},
-    {"ticker": "TSM", "name": "Taiwan Semiconductor Manufacturing", "shares": 36.0, "weight": 16.7},
-    {"ticker": "AVGO", "name": "Broadcom Inc.", "shares": 27.7786, "weight": 14.2},
-    {"ticker": "MSFT", "name": "Microsoft Corporation", "shares": 18.0, "weight": 10.6},
-    {"ticker": "GOOG", "name": "Alphabet Inc.", "shares": 27.0, "weight": 9.8},
-    {"ticker": "SOFI", "name": "SoFi Technologies, Inc.", "shares": 482.0, "weight": 8.3},
-    {"ticker": "GRAB", "name": "Grab Holdings Limited", "shares": 2051.2324, "weight": 7.3},
-    {"ticker": "TSLA", "name": "Tesla, Inc.", "shares": 10.0, "weight": 5.1},
+    {"ticker": "NVDA", "name": "NVIDIA Corporation", "shares": 0.0, "weight": 17.9},
+    {"ticker": "TSM", "name": "Taiwan Semiconductor Manufacturing", "shares": 0.0, "weight": 16.7},
+    {"ticker": "AVGO", "name": "Broadcom Inc.", "shares": 0.0, "weight": 14.2},
+    {"ticker": "MSFT", "name": "Microsoft Corporation", "shares": 0.0, "weight": 10.6},
+    {"ticker": "GOOG", "name": "Alphabet Inc.", "shares": 0.0, "weight": 9.8},
+    {"ticker": "SOFI", "name": "SoFi Technologies, Inc.", "shares": 0.0, "weight": 8.3},
+    {"ticker": "GRAB", "name": "Grab Holdings Limited", "shares": 0.0, "weight": 7.3},
+    {"ticker": "TSLA", "name": "Tesla, Inc.", "shares": 0.0, "weight": 5.1},
 ]
 
 
