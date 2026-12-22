@@ -305,6 +305,34 @@
 
     .chart-box { position: relative; height: 340px; width: 100%; }
     .bar-chart-box { position: relative; height: 280px; width: 100%; }
+    .dual-chart-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+      margin-top: 10px;
+    }
+    @media (max-width: 860px) {
+      .dual-chart-grid { grid-template-columns: 1fr; }
+    }
+    .sub-chart-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 8px;
+    }
+    .fund-stats {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 10px;
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 16px;
+      margin-bottom: 16px;
+    }
+    @media (max-width: 860px) {
+      .fund-stats { grid-template-columns: repeat(2, 1fr); }
+    }
 
     /* Table */
     .table-wrap { overflow-x: auto; }
@@ -600,6 +628,37 @@
         <canvas id="epsCompareChart"></canvas>
       </div>
     </div>
+
+    <!-- 5-Year Quarterly Revenue YoY & Margins -->
+    <div class="card section">
+      <div class="card-header">
+        <div>
+          <div class="card-title" id="fundTitle">Quarterly Revenue YoY &amp; Margins (5 Years)</div>
+          <div class="card-subtitle" id="fundSubtitle">Reported quarterly revenue YoY growth and Gross / Operating / Net margin trends (GAAP filings, up to 20 quarters)</div>
+        </div>
+      </div>
+
+      <div class="ticker-strip" id="fundTickerStrip"></div>
+
+      <div class="fund-stats">
+        <div><div class="stat-item-label">Latest Quarter</div><div class="stat-item-val" id="fnQuarter">—</div><div class="stat-item-note" id="fnRev">—</div></div>
+        <div><div class="stat-item-label">Revenue YoY</div><div class="stat-item-val" id="fnYoy">—</div><div class="stat-item-note">vs same quarter prior yr</div></div>
+        <div><div class="stat-item-label">Gross Margin</div><div class="stat-item-val" id="fnGm">—</div><div class="stat-item-note">Gross profit ÷ revenue</div></div>
+        <div><div class="stat-item-label">Operating Margin</div><div class="stat-item-val" id="fnOm">—</div><div class="stat-item-note">Operating inc. ÷ revenue</div></div>
+        <div><div class="stat-item-label">Net Margin</div><div class="stat-item-val" id="fnNm">—</div><div class="stat-item-note">Net income ÷ revenue</div></div>
+      </div>
+
+      <div class="dual-chart-grid">
+        <div>
+          <div class="sub-chart-title">Quarterly Revenue YoY Growth (%)</div>
+          <div class="bar-chart-box"><canvas id="revYoyChart"></canvas></div>
+        </div>
+        <div>
+          <div class="sub-chart-title">Quarterly Margin Rates (%)</div>
+          <div class="bar-chart-box"><canvas id="marginChart"></canvas></div>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- CSV Import Modal -->
@@ -662,6 +721,9 @@
     let peChart = null;
     let compareChart = null;
     let epsCompareChart = null;
+    let revYoyChart = null;
+    let marginChart = null;
+    let selectedFundTicker = "NVDA";
 
     const LS_CAGR_KEY = "hv_custom_cagr_v1";
     const LS_CSV_KEY = "hv_csv_forward_pe_v1";
@@ -838,10 +900,11 @@
       document.getElementById("kpiTrackedSub").textContent = `${ps.holdings_count} core holdings tracked`;
 
       renderTickerStrip();
+      renderFundTickerStrip();
       renderTable();
       renderCompareChart();
       renderEpsCompareChart();
-      await loadHistory();
+      await Promise.all([loadHistory(), loadFundamentals()]);
     }
 
     function renderTickerStrip() {
@@ -1389,6 +1452,147 @@
               grid: { color: "#f1f5f9" },
               ticks: { callback: (v) => `$${v}` },
             },
+          },
+        },
+      });
+    }
+
+    function renderFundTickerStrip() {
+      const strip = document.getElementById("fundTickerStrip");
+      const tickers = overviewData.holdings.map((h) => h.ticker);
+      if (!tickers.includes(selectedFundTicker)) {
+        selectedFundTicker = tickers[0] || "NVDA";
+      }
+      strip.innerHTML = tickers
+        .map((sym, idx) => {
+          const active = sym === selectedFundTicker;
+          const color = getTickerColor(sym, idx);
+          return `
+            <button class="ticker-pill ${active ? "active" : ""}"
+                    style="${active ? `background:${color};border-color:${color};` : ""}"
+                    onclick="selectFundTicker('${sym}')">
+              <span class="ticker-dot" style="background:${active ? "#fff" : color};"></span>
+              ${sym}
+            </button>
+          `;
+        })
+        .join("");
+    }
+
+    function selectFundTicker(sym) {
+      selectedFundTicker = sym;
+      renderFundTickerStrip();
+      loadFundamentals();
+    }
+
+    function fmtRevBillions(val, ccy) {
+      if (val == null) return "—";
+      const prefix = ccy && ccy !== "USD" ? `${ccy} ` : "US$";
+      if (Math.abs(val) >= 1e9) return `${prefix}${(val / 1e9).toFixed(2)}B`;
+      if (Math.abs(val) >= 1e6) return `${prefix}${(val / 1e6).toFixed(0)}M`;
+      return `${prefix}${val.toFixed(0)}`;
+    }
+
+    function fmtQuarterLabel(isoDate) {
+      const [y, m] = isoDate.split("-").map(Number);
+      const q = Math.ceil(m / 3);
+      return `${y} Q${q}`;
+    }
+
+    async function loadFundamentals() {
+      let data;
+      if (staticBundle && staticBundle.fundamentals && staticBundle.fundamentals[selectedFundTicker]) {
+        data = staticBundle.fundamentals[selectedFundTicker];
+      } else if (staticBundle) {
+        data = { ticker: selectedFundTicker, name: selectedFundTicker, quarters: [] };
+      } else {
+        const res = await fetch(`/api/fundamentals/${selectedFundTicker}`);
+        data = await res.json();
+      }
+
+      const qs = data.quarters || [];
+      document.getElementById("fundTitle").textContent = `${data.ticker} · Quarterly Revenue YoY & Margins (5 Years)`;
+      document.getElementById("fundSubtitle").textContent =
+        `${data.name} · ${qs.length} quarters shown (GAAP filings)`;
+
+      const latest = qs.length ? qs[qs.length - 1] : null;
+      document.getElementById("fnQuarter").textContent = latest ? latest.fiscal_date : "—";
+      document.getElementById("fnRev").textContent = latest ? `Rev ${fmtRevBillions(latest.revenue, latest.currency)}` : "";
+      document.getElementById("fnYoy").textContent = latest && latest.revenue_yoy_pct != null ? fmtPct(latest.revenue_yoy_pct) : "—";
+      document.getElementById("fnGm").textContent = latest && latest.gross_margin_pct != null ? `${latest.gross_margin_pct.toFixed(1)}%` : "—";
+      document.getElementById("fnOm").textContent = latest && latest.operating_margin_pct != null ? `${latest.operating_margin_pct.toFixed(1)}%` : "—";
+      document.getElementById("fnNm").textContent = latest && latest.net_margin_pct != null ? `${latest.net_margin_pct.toFixed(1)}%` : "—";
+
+      const labels = qs.map((q) => fmtQuarterLabel(q.fiscal_date));
+      const yoyVals = qs.map((q) => q.revenue_yoy_pct);
+      const gmVals = qs.map((q) => q.gross_margin_pct);
+      const omVals = qs.map((q) => q.operating_margin_pct);
+      const nmVals = qs.map((q) => q.net_margin_pct);
+
+      const ctxYoy = document.getElementById("revYoyChart").getContext("2d");
+      if (revYoyChart) revYoyChart.destroy();
+      revYoyChart = new Chart(ctxYoy, {
+        type: "bar",
+        data: {
+          labels,
+          datasets: [
+            {
+              label: "Revenue YoY %",
+              data: yoyVals,
+              backgroundColor: yoyVals.map((v) => (v != null && v < 0 ? "#dc2626" : "#059669")),
+              borderRadius: 5,
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => {
+                  const q = qs[ctx.dataIndex];
+                  const revStr = q ? ` (${fmtRevBillions(q.revenue, q.currency)})` : "";
+                  return `Revenue YoY: ${ctx.parsed.y != null ? fmtPct(ctx.parsed.y) : "—"}${revStr}`;
+                },
+              },
+            },
+          },
+          scales: {
+            x: { grid: { display: false }, ticks: { maxTicksLimit: 10, font: { size: 11 } } },
+            y: { grid: { color: "#f1f5f9" }, ticks: { callback: (v) => `${v}%`, font: { size: 11 } } },
+          },
+        },
+      });
+
+      const ctxM = document.getElementById("marginChart").getContext("2d");
+      if (marginChart) marginChart.destroy();
+      marginChart = new Chart(ctxM, {
+        type: "line",
+        data: {
+          labels,
+          datasets: [
+            { label: "Gross Margin", data: gmVals, borderColor: "#3b5bdb", backgroundColor: "#3b5bdb", borderWidth: 2.2, pointRadius: 2.5, tension: 0.15, spanGaps: true },
+            { label: "Operating Margin", data: omVals, borderColor: "#059669", backgroundColor: "#059669", borderWidth: 2.2, pointRadius: 2.5, tension: 0.15, spanGaps: true },
+            { label: "Net Margin", data: nmVals, borderColor: "#d97706", backgroundColor: "#d97706", borderWidth: 2.2, pointRadius: 2.5, tension: 0.15, spanGaps: true },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: "index", intersect: false },
+          plugins: {
+            legend: { position: "top", align: "end", labels: { boxWidth: 10, font: { size: 11 } } },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => `${ctx.dataset.label}: ${ctx.parsed.y != null ? ctx.parsed.y.toFixed(1) + "%" : "—"}`,
+              },
+            },
+          },
+          scales: {
+            x: { grid: { display: false }, ticks: { maxTicksLimit: 10, font: { size: 11 } } },
+            y: { grid: { color: "#f1f5f9" }, ticks: { callback: (v) => `${v}%`, font: { size: 11 } } },
           },
         },
       });
