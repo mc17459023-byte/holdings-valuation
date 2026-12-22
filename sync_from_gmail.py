@@ -138,12 +138,11 @@ def _is_profitable_equity(ticker: str) -> Tuple[bool, str]:
         return False, ticker
 
 
-def sync_holdings_from_pdf_bytes(pdf_bytes: bytes, source_label: str = "PDF") -> Dict[str, object]:
-    """Update SQLite holdings table (weights, additions, removals) from a Portfolio Ledger PDF."""
+def sync_holdings_from_pairs(parsed: List[Tuple[str, float]], source_label: str = "Sync") -> Dict[str, object]:
+    """Update SQLite holdings table (weights, additions, removals) from (ticker, weight_pct) pairs."""
     db.init_db()
-    parsed = parse_portfolio_pdf(pdf_bytes)
     if not parsed:
-        raise ValueError("Could not parse any holdings from Portfolio Ledger PDF.")
+        raise ValueError("No holdings pairs provided.")
 
     existing_active = {h["ticker"]: h for h in db.get_holdings(active_only=True)}
     seen_profitable: Dict[str, float] = {}
@@ -151,6 +150,7 @@ def sync_holdings_from_pdf_bytes(pdf_bytes: bytes, source_label: str = "PDF") ->
     skipped: List[str] = []
 
     for sym, weight in parsed:
+        sym = sym.strip().upper()
         if sym in EXCLUDED_TICKERS:
             skipped.append(f"{sym} (excluded)")
             continue
@@ -187,11 +187,32 @@ def sync_holdings_from_pdf_bytes(pdf_bytes: bytes, source_label: str = "PDF") ->
     }
 
 
+def sync_holdings_from_pdf_bytes(pdf_bytes: bytes, source_label: str = "PDF") -> Dict[str, object]:
+    """Update SQLite holdings table (weights, additions, removals) from a Portfolio Ledger PDF."""
+    parsed = parse_portfolio_pdf(pdf_bytes)
+    if not parsed:
+        raise ValueError("Could not parse any holdings from Portfolio Ledger PDF.")
+    return sync_holdings_from_pairs(parsed, source_label=source_label)
+
+
 def main() -> None:
+    import json as _json
+
+    # 1. Preferred cloud path: privacy-safe JSON payload from Google Apps Script (repository_dispatch)
+    payload_json = os.environ.get("LEDGER_HOLDINGS_JSON", "").strip()
+    if payload_json and payload_json not in ("null", "[]"):
+        items = _json.loads(payload_json)
+        pairs = [(str(x["ticker"]).upper(), float(x["weight"])) for x in items if x.get("ticker") and x.get("weight") is not None]
+        source = os.environ.get("LEDGER_SOURCE", "Google Apps Script")
+        res = sync_holdings_from_pairs(pairs, source_label=source)
+        print(f"Synced holdings via webhook ({res['source']}): {res['synced_count']} active | added={res['added']} | removed={res['removed']} | skipped={res['skipped']}")
+        return
+
+    # 2. Optional IMAP path (if GMAIL_USER + GMAIL_APP_PASSWORD are set)
     gmail_user = os.environ.get("GMAIL_USER", "").strip()
     app_password = os.environ.get("GMAIL_APP_PASSWORD", "").strip()
     if not gmail_user or not app_password:
-        print("GMAIL_USER / GMAIL_APP_PASSWORD not set — skipping 持股日報 email sync.")
+        print("No LEDGER_HOLDINGS_JSON or Gmail IMAP credentials set — keeping existing holdings list.")
         return
 
     filename, pdf_bytes = fetch_latest_ledger_pdf(gmail_user, app_password)
