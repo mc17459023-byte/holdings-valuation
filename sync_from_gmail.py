@@ -11,11 +11,17 @@ import re
 from email.header import decode_header
 from typing import Dict, List, Optional, Tuple
 
+import requests
 import yfinance as yf
 from pypdf import PdfReader
 
 import db
 import fetcher
+
+DEFAULT_LEDGER_FEED_URL = (
+    "https://script.google.com/macros/s/"
+    "AKfycbywsesoP6PaoZoYN0V0_VU41FqOM9bRb2sJvBl4dN52-AlNDWeL9iG9vyBg_3Gt4b57/exec"
+)
 
 # Non-equity / cash / crypto / leveraged ETFs excluded from P/E valuation tracker
 EXCLUDED_TICKERS = {
@@ -198,7 +204,33 @@ def sync_holdings_from_pdf_bytes(pdf_bytes: bytes, source_label: str = "PDF") ->
 def main() -> None:
     import json as _json
 
-    # 1. Preferred cloud path: privacy-safe JSON payload from Google Apps Script (repository_dispatch)
+    # 1. Preferred cloud path: pull privacy-safe ticker+weight JSON from Google Apps Script Web App
+    feed_url = os.environ.get("LEDGER_FEED_URL", DEFAULT_LEDGER_FEED_URL).strip()
+    if feed_url:
+        try:
+            resp = requests.get(feed_url, timeout=45)
+            resp.raise_for_status()
+            data = resp.json()
+            items = data.get("holdings") or []
+            if items:
+                pairs = [
+                    (str(x["ticker"]).upper(), float(x["weight"]))
+                    for x in items
+                    if x.get("ticker") and x.get("weight") is not None
+                ]
+                source = data.get("source") or "持股日報 Web App"
+                res = sync_holdings_from_pairs(pairs, source_label=source)
+                print(
+                    f"Synced holdings from {res['source']}: {res['synced_count']} active | "
+                    f"added={res['added']} | removed={res['removed']} | skipped={res['skipped']}"
+                )
+                return
+            print("Ledger feed returned empty holdings — keeping existing list.")
+        except Exception as exc:
+            print(f"Warning: Ledger feed fetch failed ({exc}) — keeping existing list.")
+            return
+
+    # 2. Optional webhook payload path
     payload_json = os.environ.get("LEDGER_HOLDINGS_JSON", "").strip()
     if payload_json and payload_json not in ("null", "[]"):
         items = _json.loads(payload_json)
@@ -208,11 +240,11 @@ def main() -> None:
         print(f"Synced holdings via webhook ({res['source']}): {res['synced_count']} active | added={res['added']} | removed={res['removed']} | skipped={res['skipped']}")
         return
 
-    # 2. Optional IMAP path (if GMAIL_USER + GMAIL_APP_PASSWORD are set)
+    # 3. Optional IMAP path (if GMAIL_USER + GMAIL_APP_PASSWORD are set)
     gmail_user = os.environ.get("GMAIL_USER", "").strip()
     app_password = os.environ.get("GMAIL_APP_PASSWORD", "").strip()
     if not gmail_user or not app_password:
-        print("No LEDGER_HOLDINGS_JSON or Gmail IMAP credentials set — keeping existing holdings list.")
+        print("No ledger feed or Gmail IMAP credentials set — keeping existing holdings list.")
         return
 
     filename, pdf_bytes = fetch_latest_ledger_pdf(gmail_user, app_password)
