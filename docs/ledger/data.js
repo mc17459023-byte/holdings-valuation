@@ -18,3 +18,4 @@
   };
   window.claude = { use: async n => (n === "db" ? db : null) };
 })();
+/* marker: should be removed by the scheduled task's own push */
