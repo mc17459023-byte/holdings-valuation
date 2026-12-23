@@ -474,6 +474,11 @@ details.explain p{margin-top:8px!important}
       <div><div class="v" id="ptAt">$0</div><div class="h">Portfolio at your targets</div></div>
       <div><div class="v" id="ptGain">$0</div><div class="h" id="ptGainH">Potential gain</div></div>
     </div>
+    <div id="ptOrder" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px">
+      <span class="muted" style="font-size:13px" id="ptOrderLbl">Order by</span>
+      <div class="seg" id="ptSortSeg" role="group" aria-labelledby="ptOrderLbl"><button type="button" data-ps="gap" aria-pressed="false">Gap to target</button><button type="button" data-ps="gain" aria-pressed="true">Gain if reached</button></div>
+      <div class="seg" id="ptDirSeg" role="group" aria-label="Direction"><button type="button" data-pd="desc" aria-pressed="true">High to low</button><button type="button" data-pd="asc" aria-pressed="false">Low to high</button></div>
+    </div>
     <div class="tscroll">
       <table id="ptTable">
         <thead><tr><th>Stock</th><th>Shares</th><th>Price</th><th>Target price</th><th>Gap to target</th><th>Gain if reached</th><th>Value at target</th><th></th></tr></thead>
@@ -1038,14 +1043,20 @@ let _tgtClr=0;$("#tgtClear").addEventListener("click",e=>{const b=e.currentTarge
 /* ---------- price targets ---------- */
 const ptGet=()=>({...((S.settings||{}).priceTargets||{})});
 function ptSet(t){S.settings={...(S.settings||{}),priceTargets:t};save();render()}
+/* order chosen by the user, kept with the account settings; stocks without a target always stay at the bottom */
+const ptSort=()=>{const o=(S.settings||{}).ptSort||{};return {k:o.k==="gap"?"gap":"gain",d:o.d==="asc"?"asc":"desc"}};
+function ptSortSet(c){S.settings={...(S.settings||{}),ptSort:{...ptSort(),...c}};save();render()}
+$("#ptOrder").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;ptSortSet(b.dataset.ps?{k:b.dataset.ps}:{d:b.dataset.pd})});
 function renderPT(live,tVal){
   const tb=$("#ptTable tbody");if(!tb)return;
   if(tb.contains(document.activeElement)&&document.activeElement.matches("[data-pt]"))return;
-  const T=ptGet();
+  const T=ptGet(),so=ptSort(),dir=so.d==="asc"?-1:1;
+  for(const x of $("#ptSortSeg").children)x.setAttribute("aria-pressed",x.dataset.ps===so.k?"true":"false");
+  for(const x of $("#ptDirSeg").children)x.setAttribute("aria-pressed",x.dataset.pd===so.d?"true":"false");
   const rows=(live||[]).filter(r=>!CASH.has(r.ticker)&&r.shares>0).map(r=>{
     const t=+T[r.ticker]>0?+T[r.ticker]:null;
     return {tk:r.ticker,nm:(r.q&&r.q.name)||"",sh:r.shares,px:r.price,val:r.val,t,gap:t?t/r.price-1:null,gain:t?r.shares*(t-r.price):0,atVal:t?r.shares*t:r.val};
-  }).sort((a,b)=>(b.t?1:0)-(a.t?1:0)||(b.gain-a.gain)||(b.val-a.val));
+  }).sort((a,b)=>(b.t?1:0)-(a.t?1:0)||(a.t?dir*(b[so.k]-a[so.k]):0)||(b.val-a.val));
   const set=rows.filter(r=>r.t),gain=set.reduce((s,r)=>s+r.gain,0),at=tVal+gain;
   $("#ptNow").textContent=fmt$(tVal);
   $("#ptAt").textContent=fmt$(at);$("#ptAt").className="v "+cls(gain);
