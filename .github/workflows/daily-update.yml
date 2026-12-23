@@ -49,7 +49,13 @@ jobs:
           git add data/valuation.db docs/data.json docs/index.html
           if ! git diff --cached --quiet; then
             git commit -m "chore: daily valuation update $(date -u +'%Y-%m-%d')"
-            git push
+            # Another push may land while this runs: take it in and try again
+            for i in 1 2 3 4 5; do
+              git push && exit 0
+              git pull --rebase origin main || { git rebase --abort || true; }
+              sleep $((i * 5))
+            done
+            echo "Could not push after 5 tries"; exit 1
           else
             echo "No changes to commit."
           fi
