@@ -546,7 +546,7 @@
 
       <div class="chart-stats" id="chartStats">
         <div><div class="stat-item-label">Trailing P/E</div><div class="stat-item-val" id="stTrlPe">—</div><div class="stat-item-note" id="stTrlEps"></div></div>
-        <div><div class="stat-item-label">Forward P/E</div><div class="stat-item-val" id="stFwdPe">—</div><div class="stat-item-note" id="stFwdEps"></div></div>
+        <div><div class="stat-item-label">Forward P/E (NTM)</div><div class="stat-item-val" id="stFwdPe">—</div><div class="stat-item-note" id="stFwdEps"></div></div>
         <div><div class="stat-item-label">PEG Ratio</div><div class="stat-item-val" id="stPeg">—</div><div class="stat-item-note" id="stPegSrc"></div></div>
         <div><div class="stat-item-label">Cons. +1Y EPS Gr</div><div class="stat-item-val" id="stGrowth">—</div><div class="stat-item-note">Non-GAAP +1y vs 0y</div></div>
         <div><div class="stat-item-label">Range Median P/E</div><div class="stat-item-val" id="stMedian">—</div><div class="stat-item-note" id="stRangeMinMax"></div></div>
@@ -623,10 +623,11 @@
     <div class="card section">
       <div class="card-header">
         <div>
-          <div class="card-title">Trailing vs Forward EPS Across Holdings (Non-GAAP)</div>
-          <div class="card-subtitle">Non-GAAP TTM EPS vs. Next Fiscal Year (+1y) consensus EPS in USD · excluding TSLA · hover for exact numbers</div>
+          <div class="card-title">Trailing vs Forward NTM EPS Across Holdings (Non-GAAP)</div>
+          <div class="card-subtitle">Rolling Next-12-Months (NTM) multi-platform consensus (Median of Mean / Low / High across Yahoo/LSEG, StockAnalysis/S&amp;P, Zacks) · excluding TSLA</div>
         </div>
       </div>
+      <div class="multi-summary-strip" id="ntmConsensusStrip"></div>
       <div class="bar-chart-box">
         <canvas id="epsCompareChart"></canvas>
       </div>
@@ -1152,7 +1153,10 @@
           document.getElementById("stTrlPe").textContent = fmtX(h.trailing_pe);
           document.getElementById("stTrlEps").textContent = h.trailing_eps != null ? `TTM EPS $${h.trailing_eps.toFixed(2)}` : "";
           document.getElementById("stFwdPe").textContent = fmtX(h.forward_pe);
-          document.getElementById("stFwdEps").textContent = h.forward_eps != null ? `Fwd EPS $${h.forward_eps.toFixed(2)}` : "";
+          const lowHiTxt = (h.forward_eps_low != null && h.forward_eps_high != null)
+            ? ` (L $${h.forward_eps_low.toFixed(2)} · H $${h.forward_eps_high.toFixed(2)})`
+            : "";
+          document.getElementById("stFwdEps").textContent = h.forward_eps != null ? `NTM $${h.forward_eps.toFixed(2)}${lowHiTxt}` : "";
           document.getElementById("stPeg").textContent = fmt2(h.peg_ratio);
           document.getElementById("stPegSrc").textContent = h.peg_source || "";
           document.getElementById("stGrowth").textContent = fmtPct(h.eps_growth_pct);
@@ -1401,7 +1405,10 @@
               <td>${h.weight.toFixed(1)}%</td>
               <td>${fmtUsd(h.price)}</td>
               <td><strong>${fmtX(h.trailing_pe)}</strong></td>
-              <td><strong style="color:#b45309;">${fmtX(h.forward_pe)}</strong></td>
+              <td>
+                <strong style="color:#b45309;">${fmtX(h.forward_pe)}</strong>
+                ${(h.forward_pe_bull != null && h.forward_pe_conservative != null) ? `<span class="source-tag">${h.forward_pe_bull.toFixed(1)}x–${h.forward_pe_conservative.toFixed(1)}x</span>` : ""}
+              </td>
               <td>${fmtPct(h.eps_growth_pct)}</td>
               <td onclick="event.stopPropagation()">
                 <input
@@ -1545,6 +1552,18 @@
     }
 
     function renderEpsCompareChart() {
+      const strip = document.getElementById("ntmConsensusStrip");
+      strip.innerHTML = overviewData.holdings
+        .map((h, idx) => {
+          const color = getTickerColor(h.ticker, idx);
+          const mean = h.forward_eps != null ? `$${h.forward_eps.toFixed(2)}` : "—";
+          const lo = h.forward_eps_low != null ? `$${h.forward_eps_low.toFixed(2)}` : "—";
+          const hi = h.forward_eps_high != null ? `$${h.forward_eps_high.toFixed(2)}` : "—";
+          const srcs = h.consensus_sources ? ` · ${h.consensus_sources.split(",").length} srcs` : "";
+          return `<div class="multi-chip" title="Sources: ${h.consensus_sources || "Yahoo/LSEG"}"><span class="ticker-dot" style="background:${color};"></span><strong>${h.ticker}</strong> · Low ${lo} · <strong>Mean ${mean}</strong> · High ${hi}${srcs}</div>`;
+        })
+        .join("");
+
       const ctx = document.getElementById("epsCompareChart").getContext("2d");
       if (epsCompareChart) epsCompareChart.destroy();
 
@@ -1559,7 +1578,7 @@
           labels,
           datasets: [
             { label: "Non-GAAP TTM EPS", data: tEps, backgroundColor: "#3b5bdb", borderRadius: 6 },
-            { label: "Forward EPS (+1y Est.)", data: fEps, backgroundColor: "#d97706", borderRadius: 6 },
+            { label: "NTM Forward EPS (Median of Mean)", data: fEps, backgroundColor: "#d97706", borderRadius: 6 },
           ],
         },
         plugins: [makeBarLabelPlugin((v) => `$${Number(v).toFixed(2)}`)],
