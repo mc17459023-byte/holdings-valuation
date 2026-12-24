@@ -700,6 +700,37 @@
         </div>
       </div>
     </div>
+
+    <!-- Cash Generation: Free Cash Flow & Capital Expenditure -->
+    <div class="card section">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Cash Generation · Free Cash Flow &amp; Capital Expenditure</div>
+          <div class="card-subtitle">Free Cash Flow (Operating Cash Flow − CapEx) vs. CapEx spending · compare across holdings (US$B) or inspect quarterly trend per stock</div>
+        </div>
+        <div class="pill-group" id="fcfRangePills">
+          <button class="pill" data-q="4">1Y</button>
+          <button class="pill" data-q="8">2Y</button>
+          <button class="pill" data-q="12">3Y</button>
+          <button class="pill active" data-q="20">5Y</button>
+          <button class="pill" data-q="999">All</button>
+        </div>
+      </div>
+
+      <div class="multi-summary-strip" id="fcfSummaryStrip"></div>
+
+      <div class="dual-chart-grid">
+        <div>
+          <div class="sub-chart-title">TTM Free Cash Flow vs. CapEx Across Holdings (US$B)</div>
+          <div class="bar-chart-box"><canvas id="fcfCompareChart"></canvas></div>
+        </div>
+        <div>
+          <div class="sub-chart-title" id="fcfTrendTitle">Quarterly FCF &amp; CapEx Trend</div>
+          <div class="ticker-strip" id="fcfTickerStrip" style="margin-bottom:10px;"></div>
+          <div class="bar-chart-box"><canvas id="fcfTrendChart"></canvas></div>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- CSV Import Modal -->
@@ -726,25 +757,34 @@
   <div class="modal-backdrop" id="holdingsModal">
     <div class="modal">
       <h3>Manage Tracked Tickers</h3>
-      <p>Add a new US stock (automatically backfills 5Y Trailing P/E) or remove one from the dashboard.</p>
+      <p id="manageModalDesc">Add any US stock to automatically fetch 10Y Non-GAAP P/E, 5Y Revenue YoY &amp; Margins, ROIC/ROE, and Free Cash Flow / CapEx.</p>
       <div class="holding-chip-list" id="manageList"></div>
-      <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap:8px;">
-        <div class="form-row">
-          <label>Ticker</label>
-          <input id="newTicker" placeholder="e.g. META" />
+      <div id="localManageForm">
+        <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap:8px;">
+          <div class="form-row">
+            <label>Ticker</label>
+            <input id="newTicker" placeholder="e.g. META" />
+          </div>
+          <div class="form-row">
+            <label>Weight (%)</label>
+            <input id="newWeight" type="number" step="0.1" placeholder="5.0" />
+          </div>
+          <div class="form-row">
+            <label>Shares</label>
+            <input id="newShares" type="number" step="0.01" placeholder="10" />
+          </div>
         </div>
-        <div class="form-row">
-          <label>Weight (%)</label>
-          <input id="newWeight" type="number" step="0.1" placeholder="5.0" />
-        </div>
-        <div class="form-row">
-          <label>Shares</label>
-          <input id="newShares" type="number" step="0.01" placeholder="10" />
-        </div>
+      </div>
+      <div id="cloudManageBox" style="display:none; background:#f8fafc; border:1px solid var(--border); border-radius:12px; padding:12px 14px; font-size:13px;">
+        <strong>Cloud Auto-Fetch (GitHub Actions):</strong> Click below, press <strong>Run workflow</strong>, enter any ticker (e.g. <code>META</code>, <code>AMD</code>), and GitHub's cloud will automatically fetch all 10Y P/E + 5Y Revenue/Margins + ROIC/ROE + FCF/CapEx data and republish this site in ~45 seconds.
       </div>
       <div class="modal-actions">
         <button class="btn" onclick="closeModal('holdingsModal')">Close</button>
-        <button class="btn btn-primary" id="addTickerBtn" onclick="addTicker()">Add &amp; Backfill</button>
+        <button class="btn btn-primary" id="addTickerBtn" onclick="addTicker()">Add &amp; Fetch All Data</button>
+        <a class="btn btn-primary" id="cloudAddBtn" style="display:none; text-decoration:none;" target="_blank" rel="noopener"
+           href="https://github.com/mc17459023-byte/holdings-valuation/actions/workflows/add-ticker.yml">
+          Add / Remove Ticker in Cloud →
+        </a>
       </div>
     </div>
   </div>
@@ -766,10 +806,14 @@
     let marginChart = null;
     let roicCompareChart = null;
     let roicTrendChart = null;
+    let fcfCompareChart = null;
+    let fcfTrendChart = null;
     let selectedFundTicker = "NVDA";
     let selectedFundQuarters = 20;
     let selectedRoicTicker = "NVDA";
     let selectedRoicQuarters = 20;
+    let selectedFcfTicker = "NVDA";
+    let selectedFcfQuarters = 20;
 
     const LS_CAGR_KEY = "hv_custom_cagr_v1";
     const LS_CSV_KEY = "hv_csv_forward_pe_v1";
@@ -928,7 +972,6 @@
           refBtn.textContent = "Cloud Auto-Update · 08:00 Taipei";
           refBtn.disabled = true;
           refBtn.title = "Updated automatically every morning at 8:00 AM Taipei time via GitHub Actions";
-          document.querySelector("button[onclick='openHoldingsModal()']").style.display = "none";
         }
       }
 
@@ -948,11 +991,13 @@
       renderTickerStrip();
       renderFundTickerStrip();
       renderRoicTickerStrip();
+      renderFcfTickerStrip();
       renderTable();
       renderCompareChart();
       renderEpsCompareChart();
       renderRoicCompareChart();
-      await Promise.all([loadHistory(), loadFundamentals(), loadRoicTrend()]);
+      renderFcfCompareChart();
+      await Promise.all([loadHistory(), loadFundamentals(), loadRoicTrend(), loadFcfTrend()]);
     }
 
     function renderTickerStrip() {
@@ -1828,6 +1873,158 @@
       });
     }
 
+    function renderFcfTickerStrip() {
+      const strip = document.getElementById("fcfTickerStrip");
+      const tickers = overviewData.holdings.map((h) => h.ticker);
+      if (!tickers.includes(selectedFcfTicker)) {
+        selectedFcfTicker = tickers[0] || "NVDA";
+      }
+      strip.innerHTML = tickers
+        .map((sym, idx) => {
+          const active = sym === selectedFcfTicker;
+          const color = getTickerColor(sym, idx);
+          return `
+            <button class="ticker-pill ${active ? "active" : ""}"
+                    style="padding:4px 9px;font-size:12px;${active ? `background:${color};border-color:${color};` : ""}"
+                    onclick="selectFcfTicker('${sym}')">
+              <span class="ticker-dot" style="background:${active ? "#fff" : color};"></span>
+              ${sym}
+            </button>
+          `;
+        })
+        .join("");
+    }
+
+    function selectFcfTicker(sym) {
+      selectedFcfTicker = sym;
+      renderFcfTickerStrip();
+      loadFcfTrend();
+    }
+
+    document.querySelectorAll("#fcfRangePills .pill").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#fcfRangePills .pill").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        selectedFcfQuarters = parseInt(btn.dataset.q, 10) || 20;
+        loadFcfTrend();
+      });
+    });
+
+    function renderFcfCompareChart() {
+      const strip = document.getElementById("fcfSummaryStrip");
+      strip.innerHTML = overviewData.holdings
+        .map((h, idx) => {
+          const color = getTickerColor(h.ticker, idx);
+          const fcf = h.ttm_fcf_usd_b != null ? `$${h.ttm_fcf_usd_b.toFixed(1)}B` : "—";
+          const yld = h.fcf_yield_pct != null ? `${h.fcf_yield_pct.toFixed(1)}%` : "—";
+          return `<div class="multi-chip"><span class="ticker-dot" style="background:${color};"></span><strong>${h.ticker}</strong> · FCF <strong>${fcf}</strong> · Yield ${yld}</div>`;
+        })
+        .join("");
+
+      const ctx = document.getElementById("fcfCompareChart").getContext("2d");
+      if (fcfCompareChart) fcfCompareChart.destroy();
+
+      const labels = overviewData.holdings.map((h) => h.ticker);
+      const fcfs = overviewData.holdings.map((h) => h.ttm_fcf_usd_b);
+      const capexs = overviewData.holdings.map((h) => h.ttm_capex_usd_b);
+
+      fcfCompareChart = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels,
+          datasets: [
+            { label: "TTM Free Cash Flow", data: fcfs, backgroundColor: "#059669", borderRadius: 6 },
+            { label: "TTM CapEx", data: capexs, backgroundColor: "#dc2626", borderRadius: 6 },
+          ],
+        },
+        plugins: [makeBarLabelPlugin((v) => `$${Number(v).toFixed(1)}B`)],
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          layout: { padding: { top: 22 } },
+          plugins: {
+            legend: { position: "top", align: "end", labels: { boxWidth: 12, font: { size: 12 } } },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => `${ctx.dataset.label}: ${ctx.parsed.y != null ? "US$" + ctx.parsed.y.toFixed(2) + "B" : "—"}`,
+              },
+            },
+          },
+          scales: {
+            x: { grid: { display: false } },
+            y: {
+              grid: { color: "#f1f5f9" },
+              grace: "14%",
+              ticks: { callback: (v) => `$${v}B` },
+            },
+          },
+        },
+      });
+    }
+
+    async function loadFcfTrend() {
+      let data;
+      if (staticBundle && staticBundle.fundamentals && staticBundle.fundamentals[selectedFcfTicker]) {
+        data = staticBundle.fundamentals[selectedFcfTicker];
+      } else if (staticBundle) {
+        data = { ticker: selectedFcfTicker, name: selectedFcfTicker, quarters: [] };
+      } else {
+        const res = await fetch(`/api/fundamentals/${selectedFcfTicker}`);
+        data = await res.json();
+      }
+
+      const allQs = data.quarters || [];
+      const qs = selectedFcfQuarters >= allQs.length ? allQs : allQs.slice(-selectedFcfQuarters);
+      const rangeLabel = selectedFcfQuarters >= 999 ? "All" : `${selectedFcfQuarters / 4}Y`;
+      const ccy = qs.length && qs[qs.length - 1].currency ? qs[qs.length - 1].currency : "USD";
+      const unitPrefix = ccy === "USD" ? "$" : `${ccy} `;
+      document.getElementById("fcfTrendTitle").textContent = `${data.ticker} · Quarterly FCF & CapEx Trend (${rangeLabel}, ${ccy} B)`;
+
+      const labels = qs.map((q) => fmtQuarterLabel(q.fiscal_date));
+      const fcfVals = qs.map((q) => (q.free_cash_flow != null ? Number((q.free_cash_flow / 1e9).toFixed(2)) : null));
+      const capexVals = qs.map((q) => (q.capex != null ? Number((q.capex / 1e9).toFixed(2)) : null));
+
+      const ctxFt = document.getElementById("fcfTrendChart").getContext("2d");
+      if (fcfTrendChart) fcfTrendChart.destroy();
+      fcfTrendChart = new Chart(ctxFt, {
+        type: "bar",
+        data: {
+          labels,
+          datasets: [
+            {
+              label: "Free Cash Flow",
+              data: fcfVals,
+              backgroundColor: fcfVals.map((v) => (v != null && v < 0 ? "#ef4444" : "#059669")),
+              borderRadius: 4,
+            },
+            {
+              label: "CapEx",
+              data: capexVals,
+              backgroundColor: "#d97706",
+              borderRadius: 4,
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: "index", intersect: false },
+          plugins: {
+            legend: { position: "top", align: "end", labels: { boxWidth: 10, font: { size: 11 } } },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => `${ctx.dataset.label}: ${ctx.parsed.y != null ? unitPrefix + ctx.parsed.y.toFixed(2) + "B" : "—"}`,
+              },
+            },
+          },
+          scales: {
+            x: { grid: { display: false }, ticks: { maxTicksLimit: 10, font: { size: 11 } } },
+            y: { grid: { color: "#f1f5f9" }, ticks: { callback: (v) => `${unitPrefix}${v}B`, font: { size: 11 } } },
+          },
+        },
+      });
+    }
+
     async function refreshData(backfill) {
       const btn = document.getElementById("refreshBtn");
       btn.disabled = true;
@@ -1852,12 +2049,18 @@
     function openCsvModal() { document.getElementById("csvModal").classList.add("open"); }
     function openHoldingsModal() {
       const list = document.getElementById("manageList");
+      const isCloud = Boolean(staticBundle);
+      document.getElementById("localManageForm").style.display = isCloud ? "none" : "block";
+      document.getElementById("addTickerBtn").style.display = isCloud ? "none" : "inline-flex";
+      document.getElementById("cloudManageBox").style.display = isCloud ? "block" : "none";
+      document.getElementById("cloudAddBtn").style.display = isCloud ? "inline-flex" : "none";
+
       list.innerHTML = overviewData.holdings
         .map(
           (h) => `
             <div class="holding-chip">
-              <span><strong>${h.ticker}</strong> · ${h.weight.toFixed(1)}%</span>
-              <button class="btn-link-danger" onclick="deleteTicker('${h.ticker}')">Remove</button>
+              <span><strong>${h.ticker}</strong> · ${h.weight.toFixed(1)}%${h.pinned ? " · pinned" : ""}</span>
+              ${isCloud ? "" : `<button class="btn-link-danger" onclick="deleteTicker('${h.ticker}')">Remove</button>`}
             </div>
           `
         )
