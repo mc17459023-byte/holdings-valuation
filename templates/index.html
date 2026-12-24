@@ -336,15 +336,15 @@
 
     /* Table */
     .table-wrap { overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
     th {
       text-align: right;
-      font-size: 11px;
+      font-size: 10.5px;
       font-weight: 600;
-      letter-spacing: 0.05em;
+      letter-spacing: 0.04em;
       text-transform: uppercase;
       color: var(--muted);
-      padding: 10px 12px;
+      padding: 9px 9px;
       border-bottom: 1px solid var(--border);
       cursor: pointer;
       user-select: none;
@@ -353,7 +353,7 @@
     th:first-child, td:first-child { text-align: left; }
     td {
       text-align: right;
-      padding: 13px 12px;
+      padding: 11px 9px;
       border-bottom: 1px solid #f1f5f9;
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
@@ -501,9 +501,9 @@
         <div class="kpi-sub">1 ÷ Portfolio Forward P/E</div>
       </div>
       <div class="card kpi-card">
-        <div class="kpi-label">Forward P/E History</div>
-        <div class="kpi-value" id="kpiDays">—</div>
-        <div class="kpi-sub" id="kpiTrackedSub">Days logged · grows daily</div>
+        <div class="kpi-label">Portfolio 5Y Percentile</div>
+        <div class="kpi-value" id="kpiPct">—</div>
+        <div class="kpi-sub" id="kpiPctSub">vs 5Y Trailing P/E history</div>
       </div>
     </div>
 
@@ -591,18 +591,83 @@
               <th onclick="sortTable('price')">Price</th>
               <th onclick="sortTable('trailing_pe')">Trailing P/E</th>
               <th onclick="sortTable('forward_pe')">Forward P/E</th>
+              <th onclick="sortTable('vs_median_pct')">vs 3Y Median</th>
+              <th onclick="sortTable('median_3y')">3Y Med P/E</th>
               <th onclick="sortTable('eps_growth_pct')">Cons. +1Y Gr</th>
               <th>Your 3Y CAGR</th>
               <th onclick="sortTable('peg_ratio')">PEG Ratio</th>
               <th onclick="sortTable('roic_pct')">ROIC</th>
               <th onclick="sortTable('roe_pct')">ROE</th>
               <th onclick="sortTable('roe_roic_multiple')">ROE/ROIC</th>
-              <th onclick="sortTable('median_3y')">3Y Med P/E</th>
-              <th onclick="sortTable('vs_median_pct')">vs 3Y Median</th>
             </tr>
           </thead>
           <tbody id="holdingsBody"></tbody>
         </table>
+      </div>
+    </div>
+
+    <!-- Price Return Decomposition: Price = EPS x P/E Multiple -->
+    <div class="card section">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Price Return Decomposition · EPS Growth vs. P/E Multiple</div>
+          <div class="card-subtitle">Exact multiplicative split: (1 + Price Δ) = (1 + Non-GAAP TTM EPS Δ) × (1 + P/E Multiple Δ) · see whether moves came from earnings or multiple expansion/compression</div>
+        </div>
+        <div class="pill-group" id="decompRangePills">
+          <button class="pill" data-range="3M">3M</button>
+          <button class="pill" data-range="6M">6M</button>
+          <button class="pill" data-range="YTD">YTD</button>
+          <button class="pill active" data-range="1Y">1Y</button>
+          <button class="pill" data-range="3Y">3Y</button>
+          <button class="pill" data-range="5Y">5Y</button>
+          <button class="pill" data-range="10Y">10Y</button>
+        </div>
+      </div>
+
+      <div class="bar-chart-box" style="height:300px; margin-bottom:16px;">
+        <canvas id="decompChart"></canvas>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Stock</th>
+              <th>Window</th>
+              <th>Price Δ</th>
+              <th>EPS Δ (Non-GAAP)</th>
+              <th>P/E Multiple Δ</th>
+              <th>Price Start → End</th>
+              <th>TTM EPS Start → End</th>
+              <th>P/E Start → End</th>
+            </tr>
+          </thead>
+          <tbody id="decompBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Consensus NTM EPS Revision Tracker (30D & 90D) -->
+    <div class="card section">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Consensus NTM EPS Revision Tracker (30D &amp; 90D)</div>
+          <div class="card-subtitle">Pure analyst estimate revisions on constant NTM weights · distinguishes genuine value (low P/E + rising EPS) from value traps (falling EPS estimates)</div>
+        </div>
+      </div>
+
+      <div class="multi-summary-strip" id="revSummaryStrip"></div>
+
+      <div class="dual-chart-grid">
+        <div>
+          <div class="sub-chart-title">30-Day vs. 90-Day NTM EPS Revision Across Holdings (%)</div>
+          <div class="bar-chart-box"><canvas id="revCompareChart"></canvas></div>
+        </div>
+        <div>
+          <div class="sub-chart-title" id="revPathTitle">NTM EPS Revision Path (90D → Now)</div>
+          <div class="ticker-strip" id="revTickerStrip" style="margin-bottom:10px;"></div>
+          <div class="bar-chart-box"><canvas id="revPathChart"></canvas></div>
+        </div>
       </div>
     </div>
 
@@ -812,12 +877,17 @@
     let roicTrendChart = null;
     let fcfCompareChart = null;
     let fcfTrendChart = null;
+    let decompChart = null;
+    let revCompareChart = null;
+    let revPathChart = null;
     let selectedFundTicker = "NVDA";
     let selectedFundQuarters = 20;
     let selectedRoicTicker = "NVDA";
     let selectedRoicQuarters = 20;
     let selectedFcfTicker = "NVDA";
     let selectedFcfQuarters = 20;
+    let selectedDecompRange = "1Y";
+    let selectedRevTicker = "NVDA";
 
     const LS_CAGR_KEY = "hv_custom_cagr_v1";
     const LS_CSV_KEY = "hv_csv_forward_pe_v1";
@@ -991,19 +1061,25 @@
       document.getElementById("kpiPeg").textContent = fmt2(ps.weighted_peg);
       document.getElementById("kpiYield").textContent =
         ps.forward_earnings_yield_pct !== null ? `${ps.forward_earnings_yield_pct.toFixed(2)}%` : "—";
-      document.getElementById("kpiDays").textContent = `${overviewData.forward_pe_days_logged}d`;
-      document.getElementById("kpiTrackedSub").textContent = `${ps.holdings_count} core holdings tracked`;
+      document.getElementById("kpiPct").textContent =
+        ps.portfolio_5y_percentile != null ? `${ps.portfolio_5y_percentile}th pct` : "—";
+      const med5Str = ps.portfolio_5y_median != null ? `5Y Med ${ps.portfolio_5y_median.toFixed(1)}x` : "5Y P/E history";
+      const vs5Str = ps.portfolio_5y_vs_median_pct != null ? ` (${fmtPct(ps.portfolio_5y_vs_median_pct)})` : "";
+      document.getElementById("kpiPctSub").textContent =
+        `${med5Str}${vs5Str} · ${overviewData.forward_pe_days_logged}d Fwd`;
 
       renderTickerStrip();
       renderFundTickerStrip();
       renderRoicTickerStrip();
       renderFcfTickerStrip();
+      renderRevTickerStrip();
       renderTable();
       renderCompareChart();
       renderEpsCompareChart();
       renderRoicCompareChart();
       renderFcfCompareChart();
-      await Promise.all([loadHistory(), loadFundamentals(), loadRoicTrend(), loadFcfTrend()]);
+      renderRevCompareChart();
+      await Promise.all([loadHistory(), loadFundamentals(), loadRoicTrend(), loadFcfTrend(), loadDecomposition(), loadRevPath()]);
     }
 
     function renderTickerStrip() {
@@ -1415,6 +1491,8 @@
                 <strong style="color:#b45309;">${fmtX(h.forward_pe)}</strong>
                 ${(h.forward_pe_bull != null && h.forward_pe_conservative != null) ? `<span class="source-tag">${h.forward_pe_bull.toFixed(1)}x–${h.forward_pe_conservative.toFixed(1)}x</span>` : ""}
               </td>
+              <td>${badge}</td>
+              <td>${fmtX(h.median_3y)}</td>
               <td>${fmtPct(h.eps_growth_pct)}</td>
               <td onclick="event.stopPropagation()">
                 <input
@@ -1436,8 +1514,6 @@
               <td><strong>${h.roic_pct != null ? h.roic_pct.toFixed(1) + "%" : "—"}</strong></td>
               <td style="color:#059669;"><strong>${h.roe_pct != null ? h.roe_pct.toFixed(1) + "%" : "—"}</strong></td>
               <td><strong>${h.roe_roic_multiple != null ? h.roe_roic_multiple.toFixed(2) + "x" : "—"}</strong></td>
-              <td>${fmtX(h.median_3y)}</td>
-              <td>${badge}</td>
             </tr>
           `;
         })
@@ -2098,6 +2174,281 @@
           scales: {
             x: { grid: { display: false }, ticks: { maxTicksLimit: 10, font: { size: 11 } } },
             y: { grid: { color: "#f1f5f9" }, ticks: { callback: (v) => `${unitPrefix}${v}B`, font: { size: 11 } } },
+          },
+        },
+      });
+    }
+
+    // ===== Price Return Decomposition (Price = EPS x P/E) =====
+    document.querySelectorAll("#decompRangePills .pill").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#decompRangePills .pill").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        selectedDecompRange = btn.dataset.range;
+        loadDecomposition();
+      });
+    });
+
+    async function loadDecomposition() {
+      const holdings = overviewData.holdings;
+      const startDate = startDateForRangeJS(selectedDecompRange);
+
+      const histList = await Promise.all(
+        holdings.map(async (h) => {
+          if (staticBundle && staticBundle.history && staticBundle.history[h.ticker]) {
+            const raw = staticBundle.history[h.ticker];
+            const idxs = [];
+            for (let i = 0; i < raw.dates.length; i++) {
+              if (!startDate || raw.dates[i] >= startDate) idxs.push(i);
+            }
+            return {
+              ticker: h.ticker,
+              dates: idxs.map((i) => raw.dates[i]),
+              prices: idxs.map((i) => raw.prices[i]),
+              trailing_eps: idxs.map((i) => raw.trailing_eps ? raw.trailing_eps[i] : null),
+              trailing_pe: idxs.map((i) => raw.trailing_pe[i]),
+            };
+          }
+          const res = await fetch(`/api/history/${h.ticker}?range=${selectedDecompRange}`);
+          return res.json();
+        })
+      );
+
+      const rows = histList.map((s) => {
+        // Find first and last points with positive price, trailing_eps, and trailing_pe
+        let firstIdx = -1, lastIdx = -1;
+        for (let i = 0; i < s.dates.length; i++) {
+          const px = s.prices ? s.prices[i] : null;
+          const eps = s.trailing_eps ? s.trailing_eps[i] : null;
+          const pe = s.trailing_pe ? s.trailing_pe[i] : null;
+          if (px > 0 && eps > 0 && pe > 0) {
+            if (firstIdx === -1) firstIdx = i;
+            lastIdx = i;
+          }
+        }
+        if (firstIdx === -1 || firstIdx === lastIdx) {
+          return { ticker: s.ticker, valid: false };
+        }
+        const p0 = s.prices[firstIdx], p1 = s.prices[lastIdx];
+        const e0 = s.trailing_eps[firstIdx], e1 = s.trailing_eps[lastIdx];
+        const pe0 = p0 / e0, pe1 = p1 / e1;
+        return {
+          ticker: s.ticker,
+          valid: true,
+          d0: s.dates[firstIdx],
+          d1: s.dates[lastIdx],
+          p0, p1, e0, e1, pe0, pe1,
+          price_chg: ((p1 / p0) - 1) * 100,
+          eps_chg: ((e1 / e0) - 1) * 100,
+          pe_chg: ((pe1 / pe0) - 1) * 100,
+        };
+      });
+
+      const validRows = rows.filter((r) => r.valid);
+      const ctx = document.getElementById("decompChart").getContext("2d");
+      if (decompChart) decompChart.destroy();
+
+      decompChart = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels: validRows.map((r) => r.ticker),
+          datasets: [
+            { label: "Price Δ %", data: validRows.map((r) => Number(r.price_chg.toFixed(1))), backgroundColor: "#1e293b", borderRadius: 5 },
+            { label: "EPS Δ % (Non-GAAP)", data: validRows.map((r) => Number(r.eps_chg.toFixed(1))), backgroundColor: "#059669", borderRadius: 5 },
+            { label: "P/E Multiple Δ %", data: validRows.map((r) => Number(r.pe_chg.toFixed(1))), backgroundColor: "#d97706", borderRadius: 5 },
+          ],
+        },
+        plugins: [
+          makeBarLabelPlugin(
+            (v) => `${v >= 0 ? "+" : ""}${Math.round(v)}%`,
+            ["#0f172a", "#065f46", "#92400e"]
+          ),
+        ],
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          layout: { padding: { top: 24, bottom: 20 } },
+          plugins: {
+            legend: { position: "top", align: "end", labels: { boxWidth: 12, font: { size: 12 } } },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => `${ctx.dataset.label}: ${fmtPct(ctx.parsed.y)}`,
+              },
+            },
+          },
+          scales: {
+            x: { grid: { display: false } },
+            y: {
+              grid: { color: "#f1f5f9" },
+              grace: "18%",
+              ticks: { callback: (v) => `${v > 0 ? "+" : ""}${v}%` },
+            },
+          },
+        },
+      });
+
+      const tbody = document.getElementById("decompBody");
+      tbody.innerHTML = rows
+        .map((r) => {
+          if (!r.valid) {
+            return `<tr><td><strong>${r.ticker}</strong></td><td colspan="7" style="text-align:left;color:var(--muted);">Insufficient profitable EPS history in ${selectedDecompRange} window</td></tr>`;
+          }
+          const cStyle = (v) => `color:${v >= 0 ? "#059669" : "#dc2626"};font-weight:700;`;
+          return `
+            <tr>
+              <td><strong>${r.ticker}</strong></td>
+              <td style="color:var(--muted);font-size:12px;">${r.d0.slice(2)} → ${r.d1.slice(2)}</td>
+              <td style="${cStyle(r.price_chg)}">${fmtPct(r.price_chg)}</td>
+              <td style="${cStyle(r.eps_chg)}">${fmtPct(r.eps_chg)}</td>
+              <td style="${cStyle(r.pe_chg)}">${fmtPct(r.pe_chg)}</td>
+              <td>$${r.p0.toFixed(2)} → $${r.p1.toFixed(2)}</td>
+              <td>$${r.e0.toFixed(2)} → $${r.e1.toFixed(2)}</td>
+              <td>${r.pe0.toFixed(1)}x → ${r.pe1.toFixed(1)}x</td>
+            </tr>
+          `;
+        })
+        .join("");
+    }
+
+    // ===== Consensus NTM EPS Revision Tracker (30D & 90D) =====
+    function renderRevTickerStrip() {
+      const strip = document.getElementById("revTickerStrip");
+      const tickers = overviewData.holdings.map((h) => h.ticker);
+      if (!tickers.includes(selectedRevTicker)) {
+        selectedRevTicker = tickers[0] || "NVDA";
+      }
+      strip.innerHTML = tickers
+        .map((sym, idx) => {
+          const active = sym === selectedRevTicker;
+          const color = getTickerColor(sym, idx);
+          return `
+            <button class="ticker-pill ${active ? "active" : ""}"
+                    style="padding:4px 9px;font-size:12px;${active ? `background:${color};border-color:${color};` : ""}"
+                    onclick="selectRevTicker('${sym}')">
+              <span class="ticker-dot" style="background:${active ? "#fff" : color};"></span>
+              ${sym}
+            </button>
+          `;
+        })
+        .join("");
+    }
+
+    function selectRevTicker(sym) {
+      selectedRevTicker = sym;
+      renderRevTickerStrip();
+      loadRevPath();
+    }
+
+    function renderRevCompareChart() {
+      const strip = document.getElementById("revSummaryStrip");
+      strip.innerHTML = overviewData.holdings
+        .map((h, idx) => {
+          const color = getTickerColor(h.ticker, idx);
+          const r30 = h.eps_rev_30d_pct;
+          const r90 = h.eps_rev_90d_pct;
+          const c30 = r30 != null ? (r30 >= 0 ? "#059669" : "#dc2626") : "#64748b";
+          const c90 = r90 != null ? (r90 >= 0 ? "#059669" : "#dc2626") : "#64748b";
+          return `<div class="multi-chip"><span class="ticker-dot" style="background:${color};"></span><strong>${h.ticker}</strong> · 30D <strong style="color:${c30};">${fmtPct(r30)}</strong> · 90D <strong style="color:${c90};">${fmtPct(r90)}</strong></div>`;
+        })
+        .join("");
+
+      const ctx = document.getElementById("revCompareChart").getContext("2d");
+      if (revCompareChart) revCompareChart.destroy();
+
+      const labels = overviewData.holdings.map((h) => h.ticker);
+      const r30s = overviewData.holdings.map((h) => h.eps_rev_30d_pct);
+      const r90s = overviewData.holdings.map((h) => h.eps_rev_90d_pct);
+
+      revCompareChart = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels,
+          datasets: [
+            { label: "30-Day Rev %", data: r30s, backgroundColor: "#3b5bdb", borderRadius: 5 },
+            { label: "90-Day Rev %", data: r90s, backgroundColor: "#059669", borderRadius: 5 },
+          ],
+        },
+        plugins: [
+          makeBarLabelPlugin(
+            (v) => `${v >= 0 ? "+" : ""}${Number(v).toFixed(1)}%`,
+            ["#1e3a8a", "#065f46"]
+          ),
+        ],
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          layout: { padding: { top: 22, bottom: 20 } },
+          plugins: {
+            legend: { position: "top", align: "end", labels: { boxWidth: 11, font: { size: 11 } } },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => `${ctx.dataset.label}: ${fmtPct(ctx.parsed.y)}`,
+              },
+            },
+          },
+          scales: {
+            x: { grid: { display: false } },
+            y: {
+              grid: { color: "#f1f5f9" },
+              grace: "18%",
+              ticks: { callback: (v) => `${v > 0 ? "+" : ""}${v}%`, font: { size: 11 } },
+            },
+          },
+        },
+      });
+    }
+
+    async function loadRevPath() {
+      const h = overviewData.holdings.find((x) => x.ticker === selectedRevTicker);
+      const rev = (h && h.eps_revision) || (staticBundle && staticBundle.revisions && staticBundle.revisions[selectedRevTicker]) || null;
+      document.getElementById("revPathTitle").textContent = `${selectedRevTicker} · Consensus NTM EPS Revision Path (90D → Now)`;
+
+      const labels = ["90D Ago", "60D Ago", "30D Ago", "7D Ago", "Current"];
+      const vals = rev ? [rev.ntm_90d, rev.ntm_60d, rev.ntm_30d, rev.ntm_7d, rev.ntm_cur] : [null, null, null, null, null];
+
+      const ctx = document.getElementById("revPathChart").getContext("2d");
+      if (revPathChart) revPathChart.destroy();
+      const firstValid = vals.find((v) => v != null);
+      const lastValid = [...vals].reverse().find((v) => v != null);
+      const isUp = firstValid != null && lastValid != null ? lastValid >= firstValid : true;
+      const lineColor = isUp ? "#059669" : "#dc2626";
+
+      revPathChart = new Chart(ctx, {
+        type: "line",
+        data: {
+          labels,
+          datasets: [
+            {
+              label: `${selectedRevTicker} NTM EPS`,
+              data: vals,
+              borderColor: lineColor,
+              backgroundColor: isUp ? "rgba(5,150,105,0.10)" : "rgba(220,38,38,0.10)",
+              borderWidth: 2.5,
+              pointRadius: 4.5,
+              pointHoverRadius: 6,
+              fill: true,
+              tension: 0.15,
+              spanGaps: true,
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => `NTM EPS: ${ctx.parsed.y != null ? "US$" + ctx.parsed.y.toFixed(2) : "—"}`,
+              },
+            },
+          },
+          scales: {
+            x: { grid: { display: false }, ticks: { font: { size: 11 } } },
+            y: {
+              grid: { color: "#f1f5f9" },
+              ticks: { callback: (v) => `$${v}`, font: { size: 11 } },
+            },
           },
         },
       });
