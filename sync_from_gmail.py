@@ -168,17 +168,15 @@ def sync_holdings_from_pairs(parsed: List[Tuple[str, float]], source_label: str 
             ok, name = _is_profitable_equity(sym)
             if ok:
                 seen_profitable[sym] = weight
-                db.upsert_holding(sym, name, shares=0.0, weight=weight)
-                print(f"New profitable holding detected: {sym} ({weight}%) — backfilling 5Y history...")
-                fetcher.backfill_trailing_pe(sym, years=5)
-                fetcher.fetch_snapshot(sym)
+                print(f"New profitable holding detected: {sym} ({weight}%) — fetching full 10Y P/E + 5Y fundamentals/ROIC/FCF...")
+                fetcher.fetch_all_for_ticker(sym, weight=weight, shares=0.0, pinned=0, years=10, use_alphavantage=True)
                 added.append(sym)
             else:
                 skipped.append(f"{sym} (unprofitable/non-equity)")
 
     removed: List[str] = []
-    for sym in existing_active:
-        if sym not in seen_profitable:
+    for sym, h_info in existing_active.items():
+        if sym not in seen_profitable and not h_info.get("pinned"):
             db.remove_holding(sym)
             removed.append(sym)
 

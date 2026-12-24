@@ -136,12 +136,34 @@ def api_overview():
         latest_roe = next((r["roe_pct"] for r in reversed(q_rows) if r.get("roe_pct") is not None), None)
         latest_mult = next((r["roe_roic_multiple"] for r in reversed(q_rows) if r.get("roe_roic_multiple") is not None), None)
 
+        # Compute TTM Free Cash Flow & TTM CapEx (converted to USD billions for cross-stock comparison)
+        last4 = q_rows[-4:] if len(q_rows) >= 4 else q_rows
+        ccy = (last4[-1].get("currency") if last4 else "USD") or "USD"
+        fx_to_usd = 32.0 if ccy == "TWD" else 1.0
+        fcf_vals = [r["free_cash_flow"] for r in last4 if r.get("free_cash_flow") is not None]
+        capex_vals = [r["capex"] for r in last4 if r.get("capex") is not None]
+        rev_vals = [r["revenue"] for r in last4 if r.get("revenue") is not None]
+        ttm_fcf_usd_b = round((sum(fcf_vals) / fx_to_usd) / 1e9, 2) if len(fcf_vals) == 4 else None
+        ttm_capex_usd_b = round((sum(capex_vals) / fx_to_usd) / 1e9, 2) if len(capex_vals) == 4 else None
+        ttm_fcf_margin = (
+            round((sum(fcf_vals) / sum(rev_vals)) * 100.0, 1)
+            if len(fcf_vals) == 4 and len(rev_vals) == 4 and sum(rev_vals) > 0
+            else None
+        )
+        mcap = snap.get("market_cap")
+        fcf_yield_pct = (
+            round(((sum(fcf_vals) / fx_to_usd) / mcap) * 100.0, 2)
+            if len(fcf_vals) == 4 and mcap and mcap > 0
+            else None
+        )
+
         enriched.append(
             {
                 "ticker": sym,
                 "name": h["name"],
                 "shares": h["shares"],
                 "weight": h["weight"],
+                "pinned": h.get("pinned", 0),
                 "custom_cagr_3y": custom_cagr,
                 "date": snap.get("date"),
                 "price": snap.get("price"),
@@ -155,6 +177,10 @@ def api_overview():
                 "roic_pct": latest_roic,
                 "roe_pct": latest_roe,
                 "roe_roic_multiple": latest_mult,
+                "ttm_fcf_usd_b": ttm_fcf_usd_b,
+                "ttm_capex_usd_b": ttm_capex_usd_b,
+                "ttm_fcf_margin_pct": ttm_fcf_margin,
+                "fcf_yield_pct": fcf_yield_pct,
                 "median_3y": stats_3y["median"],
                 "percentile_3y": stats_3y["percentile"],
                 "vs_median_pct": stats_3y["vs_median_pct"],
@@ -306,19 +332,14 @@ def api_add_holding():
     ticker = (payload.get("ticker") or "").strip().upper()
     if not ticker:
         return jsonify({"error": "Ticker is required"}), 400
-    name = (payload.get("name") or ticker).strip()
     shares = float(payload.get("shares") or 0)
     weight = float(payload.get("weight") or 0)
 
-    db.upsert_holding(ticker, name, shares, weight)
     try:
-        fetcher.backfill_trailing_pe(ticker, years=5)
-        snap = fetcher.fetch_snapshot(ticker)
-        if snap.get("name") and name == ticker:
-            db.upsert_holding(ticker, snap["name"], shares, weight)
+        res = fetcher.fetch_all_for_ticker(ticker, weight=weight, shares=shares, pinned=1, years=10, use_alphavantage=True)
+        return jsonify({"status": "ok", **res})
     except Exception as exc:
         return jsonify({"status": "added_with_warning", "ticker": ticker, "warning": str(exc)})
-    return jsonify({"status": "ok", "ticker": ticker})
 
 
 @app.route("/api/holdings/<ticker>", methods=["DELETE"])

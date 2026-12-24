@@ -33,6 +33,7 @@ def init_db() -> None:
                 shares REAL DEFAULT 0,
                 weight REAL DEFAULT 0,
                 custom_cagr_3y REAL,
+                pinned INTEGER DEFAULT 0,
                 active INTEGER DEFAULT 1,
                 created_at TEXT DEFAULT CURRENT_TIMESTAMP
             );
@@ -73,6 +74,10 @@ def init_db() -> None:
                 roic_pct REAL,
                 roe_pct REAL,
                 roe_roic_multiple REAL,
+                operating_cash_flow REAL,
+                capex REAL,
+                free_cash_flow REAL,
+                fcf_margin_pct REAL,
                 currency TEXT DEFAULT 'USD',
                 data_source TEXT DEFAULT 'alphavantage',
                 updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
@@ -84,13 +89,23 @@ def init_db() -> None:
             """
         )
 
-        # Migrate existing DBs to add custom_cagr_3y and ROIC/ROE columns if missing
+        # Migrate existing DBs to add custom_cagr_3y, pinned, ROIC/ROE, and FCF/CapEx columns if missing
         cols = [r[1] for r in conn.execute("PRAGMA table_info(holdings)").fetchall()]
         if "custom_cagr_3y" not in cols:
             conn.execute("ALTER TABLE holdings ADD COLUMN custom_cagr_3y REAL")
+        if "pinned" not in cols:
+            conn.execute("ALTER TABLE holdings ADD COLUMN pinned INTEGER DEFAULT 0")
 
         qcols = [r[1] for r in conn.execute("PRAGMA table_info(quarterly_financials)").fetchall()]
-        for cname in ("roic_pct", "roe_pct", "roe_roic_multiple"):
+        for cname in (
+            "roic_pct",
+            "roe_pct",
+            "roe_roic_multiple",
+            "operating_cash_flow",
+            "capex",
+            "free_cash_flow",
+            "fcf_margin_pct",
+        ):
             if cname not in qcols:
                 conn.execute(f"ALTER TABLE quarterly_financials ADD COLUMN {cname} REAL")
 
@@ -105,7 +120,7 @@ def init_db() -> None:
 
 def get_holdings(active_only: bool = True) -> List[Dict[str, Any]]:
     with get_conn() as conn:
-        q = "SELECT ticker, name, shares, weight, custom_cagr_3y, active FROM holdings"
+        q = "SELECT ticker, name, shares, weight, custom_cagr_3y, pinned, active FROM holdings"
         if active_only:
             q += " WHERE active = 1"
         q += " ORDER BY weight DESC, ticker ASC"
@@ -121,27 +136,48 @@ def set_custom_cagr(ticker: str, cagr: Optional[float]) -> None:
         )
 
 
-def upsert_holding(ticker: str, name: str, shares: float = 0.0, weight: float = 0.0) -> None:
+def upsert_holding(
+    ticker: str,
+    name: str,
+    shares: float = 0.0,
+    weight: float = 0.0,
+    pinned: Optional[int] = None,
+) -> None:
     ticker = ticker.strip().upper()
     with get_conn() as conn:
-        conn.execute(
-            """
-            INSERT INTO holdings (ticker, name, shares, weight, active)
-            VALUES (?, ?, ?, ?, 1)
-            ON CONFLICT(ticker) DO UPDATE SET
-                name = COALESCE(NULLIF(excluded.name, ''), holdings.name),
-                shares = excluded.shares,
-                weight = excluded.weight,
-                active = 1
-            """,
-            (ticker, name or ticker, shares, weight),
-        )
+        if pinned is None:
+            conn.execute(
+                """
+                INSERT INTO holdings (ticker, name, shares, weight, pinned, active)
+                VALUES (?, ?, ?, ?, 0, 1)
+                ON CONFLICT(ticker) DO UPDATE SET
+                    name = COALESCE(NULLIF(excluded.name, ''), holdings.name),
+                    shares = excluded.shares,
+                    weight = excluded.weight,
+                    active = 1
+                """,
+                (ticker, name or ticker, shares, weight),
+            )
+        else:
+            conn.execute(
+                """
+                INSERT INTO holdings (ticker, name, shares, weight, pinned, active)
+                VALUES (?, ?, ?, ?, ?, 1)
+                ON CONFLICT(ticker) DO UPDATE SET
+                    name = COALESCE(NULLIF(excluded.name, ''), holdings.name),
+                    shares = excluded.shares,
+                    weight = excluded.weight,
+                    pinned = excluded.pinned,
+                    active = 1
+                """,
+                (ticker, name or ticker, shares, weight, int(pinned)),
+            )
 
 
 def remove_holding(ticker: str) -> None:
     ticker = ticker.strip().upper()
     with get_conn() as conn:
-        conn.execute("UPDATE holdings SET active = 0 WHERE ticker = ?", (ticker,))
+        conn.execute("UPDATE holdings SET active = 0, pinned = 0 WHERE ticker = ?", (ticker,))
 
 
 def upsert_daily_valuation(row: Dict[str, Any], preserve_existing_forward: bool = True) -> None:
@@ -302,11 +338,13 @@ def bulk_upsert_quarterly_financials(rows: List[Dict[str, Any]]) -> int:
                 ticker, fiscal_date, revenue, revenue_yoy_pct,
                 gross_margin_pct, operating_margin_pct, net_margin_pct,
                 roic_pct, roe_pct, roe_roic_multiple,
+                operating_cash_flow, capex, free_cash_flow, fcf_margin_pct,
                 currency, data_source, updated_at
             ) VALUES (
                 :ticker, :fiscal_date, :revenue, :revenue_yoy_pct,
                 :gross_margin_pct, :operating_margin_pct, :net_margin_pct,
                 :roic_pct, :roe_pct, :roe_roic_multiple,
+                :operating_cash_flow, :capex, :free_cash_flow, :fcf_margin_pct,
                 :currency, :data_source, CURRENT_TIMESTAMP
             )
             ON CONFLICT(ticker, fiscal_date) DO UPDATE SET
@@ -318,6 +356,10 @@ def bulk_upsert_quarterly_financials(rows: List[Dict[str, Any]]) -> int:
                 roic_pct = COALESCE(excluded.roic_pct, quarterly_financials.roic_pct),
                 roe_pct = COALESCE(excluded.roe_pct, quarterly_financials.roe_pct),
                 roe_roic_multiple = COALESCE(excluded.roe_roic_multiple, quarterly_financials.roe_roic_multiple),
+                operating_cash_flow = COALESCE(excluded.operating_cash_flow, quarterly_financials.operating_cash_flow),
+                capex = COALESCE(excluded.capex, quarterly_financials.capex),
+                free_cash_flow = COALESCE(excluded.free_cash_flow, quarterly_financials.free_cash_flow),
+                fcf_margin_pct = COALESCE(excluded.fcf_margin_pct, quarterly_financials.fcf_margin_pct),
                 currency = COALESCE(excluded.currency, quarterly_financials.currency),
                 data_source = excluded.data_source,
                 updated_at = CURRENT_TIMESTAMP
@@ -334,6 +376,7 @@ def get_quarterly_financials(ticker: str, limit: int = 20) -> List[Dict[str, Any
             SELECT fiscal_date, revenue, revenue_yoy_pct,
                    gross_margin_pct, operating_margin_pct, net_margin_pct,
                    roic_pct, roe_pct, roe_roic_multiple,
+                   operating_cash_flow, capex, free_cash_flow, fcf_margin_pct,
                    currency, data_source
             FROM quarterly_financials
             WHERE ticker = ?

@@ -305,7 +305,7 @@ def fetch_quarterly_financials(ticker: str, use_alphavantage: bool = False) -> i
     records: Dict[str, Dict[str, Any]] = {}
     bs_by_date: Dict[str, Dict[str, Optional[float]]] = {}
 
-    # Seed from existing DB rows first so historical YoY & ROIC/ROE are preserved
+    # Seed from existing DB rows first so historical YoY, ROIC/ROE & FCF/CapEx are preserved
     for existing in db.get_quarterly_financials(ticker, limit=40):
         records[existing["fiscal_date"]] = {
             "fiscal_date": existing["fiscal_date"],
@@ -320,9 +320,14 @@ def fetch_quarterly_financials(ticker: str, use_alphavantage: bool = False) -> i
             "roic_pct": existing.get("roic_pct"),
             "roe_pct": existing.get("roe_pct"),
             "roe_roic_multiple": existing.get("roe_roic_multiple"),
+            "operating_cash_flow": existing.get("operating_cash_flow"),
+            "capex": existing.get("capex"),
+            "free_cash_flow": existing.get("free_cash_flow"),
+            "fcf_margin_pct": existing.get("fcf_margin_pct"),
             "currency": existing.get("currency") or "USD",
             "data_source": existing.get("data_source") or "alphavantage",
         }
+    cf_by_date: Dict[str, Dict[str, Optional[float]]] = {}
 
     # 1. Alpha Vantage INCOME_STATEMENT + BALANCE_SHEET (when requested)
     api_key = os.environ.get("ALPHA_VANTAGE_API_KEY", "").strip()
@@ -360,6 +365,10 @@ def fetch_quarterly_financials(ticker: str, use_alphavantage: bool = False) -> i
                     "roic_pct": prev_r.get("roic_pct"),
                     "roe_pct": prev_r.get("roe_pct"),
                     "roe_roic_multiple": prev_r.get("roe_roic_multiple"),
+                    "operating_cash_flow": prev_r.get("operating_cash_flow"),
+                    "capex": prev_r.get("capex"),
+                    "free_cash_flow": prev_r.get("free_cash_flow"),
+                    "fcf_margin_pct": prev_r.get("fcf_margin_pct"),
                     "currency": ccy,
                     "data_source": "alphavantage",
                 }
@@ -388,6 +397,25 @@ def fetch_quarterly_financials(ticker: str, use_alphavantage: bool = False) -> i
                     or 0.0
                 )
                 bs_by_date[fdate] = {"equity": eq, "debt": total_debt, "cash": cash}
+            time.sleep(1.2)
+        except Exception:
+            pass
+
+        try:
+            cfresp = requests.get(
+                "https://www.alphavantage.co/query",
+                params={"function": "CASH_FLOW", "symbol": ticker, "apikey": api_key},
+                timeout=20,
+            ).json()
+            for c in (cfresp.get("quarterlyReports") or [])[:28]:
+                fdate = (c.get("fiscalDateEnding") or "").strip()[:10]
+                if not fdate:
+                    continue
+                ocf = _safe_float(c.get("operatingCashflow"))
+                raw_capex = _safe_float(c.get("capitalExpenditures"))
+                capex = abs(raw_capex) if raw_capex is not None else None
+                fcf = (ocf - capex) if (ocf is not None and capex is not None) else None
+                cf_by_date[fdate] = {"ocf": ocf, "capex": capex, "fcf": fcf}
             time.sleep(1.2)
         except Exception:
             pass
@@ -435,6 +463,10 @@ def fetch_quarterly_financials(ticker: str, use_alphavantage: bool = False) -> i
                     "roic_pct": prev_r.get("roic_pct"),
                     "roe_pct": prev_r.get("roe_pct"),
                     "roe_roic_multiple": prev_r.get("roe_roic_multiple"),
+                    "operating_cash_flow": prev_r.get("operating_cash_flow"),
+                    "capex": prev_r.get("capex"),
+                    "free_cash_flow": prev_r.get("free_cash_flow"),
+                    "fcf_margin_pct": prev_r.get("fcf_margin_pct"),
                     "currency": ccy,
                     "data_source": "yfinance",
                 }
@@ -449,6 +481,21 @@ def fetch_quarterly_financials(ticker: str, use_alphavantage: bool = False) -> i
                 cash = _first_present(qbs, col, ["Cash Cash Equivalents And Short Term Investments", "Cash And Cash Equivalents"]) or 0.0
                 ic_direct = _first_present(qbs, col, ["Invested Capital"])
                 bs_by_date[fdate] = {"equity": eq, "debt": debt, "cash": cash, "invested_capital": ic_direct}
+
+        # Also merge Yahoo quarterly cash flow (unlimited free)
+        qcf = t.quarterly_cashflow
+        if qcf is not None and not qcf.empty:
+            for col in qcf.columns:
+                fdate = pd.to_datetime(col).strftime("%Y-%m-%d")
+                if fdate in cf_by_date:
+                    continue
+                ocf = _first_present(qcf, col, ["Operating Cash Flow", "Cash Flow From Continuing Operating Activities"])
+                raw_capex = _first_present(qcf, col, ["Capital Expenditure", "Purchase Of PPE"])
+                capex = abs(raw_capex) if raw_capex is not None else None
+                fcf = _first_present(qcf, col, ["Free Cash Flow"])
+                if fcf is None and ocf is not None and capex is not None:
+                    fcf = ocf - capex
+                cf_by_date[fdate] = {"ocf": ocf, "capex": capex, "fcf": fcf}
 
         # Also merge Yahoo annual balance sheet dates (helps backfill 4-5Y ROIC/ROE if AV quota is exhausted)
         abs_df = t.balance_sheet
@@ -547,6 +594,14 @@ def fetch_quarterly_financials(ticker: str, use_alphavantage: bool = False) -> i
                 else:
                     roe_roic_mult = None
 
+        cf = cf_by_date.get(fdate, {})
+        ocf_val = cf.get("ocf") if cf.get("ocf") is not None else rec.get("operating_cash_flow")
+        capex_val = cf.get("capex") if cf.get("capex") is not None else rec.get("capex")
+        fcf_val = cf.get("fcf") if cf.get("fcf") is not None else rec.get("free_cash_flow")
+        if fcf_val is None and ocf_val is not None and capex_val is not None:
+            fcf_val = ocf_val - capex_val
+        fcf_margin = round((fcf_val / rev) * 100.0, 1) if (fcf_val is not None and rev and rev > 0) else rec.get("fcf_margin_pct")
+
         rows_to_save.append(
             {
                 "ticker": ticker,
@@ -559,12 +614,51 @@ def fetch_quarterly_financials(ticker: str, use_alphavantage: bool = False) -> i
                 "roic_pct": roic_pct,
                 "roe_pct": roe_pct,
                 "roe_roic_multiple": roe_roic_mult,
+                "operating_cash_flow": ocf_val,
+                "capex": capex_val,
+                "free_cash_flow": fcf_val,
+                "fcf_margin_pct": fcf_margin,
                 "currency": rec.get("currency") or "USD",
                 "data_source": rec.get("data_source") or "alphavantage",
             }
         )
 
     return db.bulk_upsert_quarterly_financials(rows_to_save)
+
+
+def fetch_all_for_ticker(
+    ticker: str,
+    weight: float = 0.0,
+    shares: float = 0.0,
+    pinned: int = 1,
+    years: int = 10,
+    use_alphavantage: bool = True,
+) -> Dict[str, Any]:
+    """One-stop onboarding for a new holding: adds ticker to DB and fetches ALL site data:
+    - Company name & current Non-GAAP valuation snapshot
+    - Up to 10Y Non-GAAP Trailing P/E history
+    - Up to 5Y+ quarterly Revenue YoY, Margins, ROIC, ROE, ROE/ROIC, Operating Cash Flow, CapEx & FCF
+    """
+    db.init_db()
+    sym = ticker.strip().upper()
+    t = yf.Ticker(sym)
+    info = t.info or {}
+    name = info.get("shortName") or info.get("longName") or sym
+    db.upsert_holding(sym, name, shares=shares, weight=weight, pinned=pinned)
+
+    backfilled = backfill_trailing_pe(sym, years=years)
+    q_count = fetch_quarterly_financials(sym, use_alphavantage=use_alphavantage)
+    snap = fetch_snapshot(sym)
+
+    now_iso = datetime.now().strftime("%Y-%m-%d %H:%M")
+    db.set_meta("last_refreshed", now_iso)
+    return {
+        "ticker": sym,
+        "name": name,
+        "backfilled_days": backfilled,
+        "quarterly_rows": q_count,
+        "snapshot": snap["row"],
+    }
 
 
 def refresh_all(backfill: bool = False, years: int = 5, backfill_fundamentals: bool = False) -> Dict[str, Any]:
@@ -610,8 +704,18 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Fetch valuation data for holdings.")
     parser.add_argument("--backfill", action="store_true", help="Backfill historical Trailing P/E")
     parser.add_argument("--years", type=int, default=10, help="Years of history to backfill (default: 10)")
-    parser.add_argument("--fundamentals", action="store_true", help="Backfill 5Y quarterly Revenue YoY & Margins via Alpha Vantage")
+    parser.add_argument("--fundamentals", action="store_true", help="Backfill 5Y quarterly Revenue YoY, Margins, ROIC/ROE & FCF/CapEx via Alpha Vantage")
+    parser.add_argument("--add", help="Add a new ticker and automatically fetch all 10Y P/E + 5Y fundamentals/FCF data")
+    parser.add_argument("--weight", type=float, default=0.0, help="Portfolio weight (%) when using --add")
+    parser.add_argument("--remove", help="Remove a ticker from active holdings")
     args = parser.parse_args()
 
-    out = refresh_all(backfill=args.backfill, years=args.years, backfill_fundamentals=args.fundamentals)
+    if args.add:
+        out = fetch_all_for_ticker(args.add, weight=args.weight, pinned=1, years=args.years, use_alphavantage=True)
+    elif args.remove:
+        db.init_db()
+        db.remove_holding(args.remove)
+        out = {"status": "removed", "ticker": args.remove.strip().upper()}
+    else:
+        out = refresh_all(backfill=args.backfill, years=args.years, backfill_fundamentals=args.fundamentals)
     print(json.dumps(out, indent=2))
