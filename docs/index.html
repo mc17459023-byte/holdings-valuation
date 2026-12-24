@@ -96,7 +96,7 @@
     /* KPI Row */
     .kpi-grid {
       display: grid;
-      grid-template-columns: 1.35fr repeat(4, 1fr);
+      grid-template-columns: 1.35fr repeat(3, 1fr);
       gap: 14px;
       margin-bottom: 22px;
     }
@@ -494,11 +494,6 @@
         <div class="kpi-label">Weighted PEG Ratio</div>
         <div class="kpi-value" id="kpiPeg">—</div>
         <div class="kpi-sub">Your 3Y CAGR where set, else Cons. 1Y</div>
-      </div>
-      <div class="card kpi-card">
-        <div class="kpi-label">Forward Earnings Yield</div>
-        <div class="kpi-value" id="kpiYield">—</div>
-        <div class="kpi-sub">1 ÷ Portfolio Forward P/E</div>
       </div>
       <div class="card kpi-card">
         <div class="kpi-label">Portfolio 5Y Percentile</div>
@@ -1059,8 +1054,6 @@
       document.getElementById("kpiFwdSub").textContent = `Harmonic weighted · ${ps.total_weight_covered}% of portfolio`;
       document.getElementById("kpiTrlPe").textContent = fmtX(ps.weighted_trailing_pe);
       document.getElementById("kpiPeg").textContent = fmt2(ps.weighted_peg);
-      document.getElementById("kpiYield").textContent =
-        ps.forward_earnings_yield_pct !== null ? `${ps.forward_earnings_yield_pct.toFixed(2)}%` : "—";
       document.getElementById("kpiPct").textContent =
         ps.portfolio_5y_percentile != null ? `${ps.portfolio_5y_percentile}th pct` : "—";
       const med5Str = ps.portfolio_5y_median != null ? `5Y Med ${ps.portfolio_5y_median.toFixed(1)}x` : "5Y P/E history";
