@@ -1578,6 +1578,38 @@
       const tEps = filtered.map((h) => h.trailing_eps);
       const fEps = filtered.map((h) => h.forward_eps);
 
+      const epsLabelPlugin = {
+        id: "epsGrowthLabels",
+        afterDatasetsDraw(chart) {
+          const { ctx } = chart;
+          ctx.save();
+          ctx.textAlign = "center";
+          ctx.textBaseline = "bottom";
+          chart.data.datasets.forEach((ds, dsIdx) => {
+            const meta = chart.getDatasetMeta(dsIdx);
+            if (meta.hidden) return;
+            meta.data.forEach((bar, i) => {
+              const val = ds.data[i];
+              if (val == null) return;
+              ctx.font = "600 11px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
+              ctx.fillStyle = dsIdx === 0 ? "#1e3a8a" : "#92400e";
+              ctx.fillText(`$${Number(val).toFixed(2)}`, bar.x, bar.y - 4);
+              // On Forward NTM EPS bar (dsIdx === 1), show exact growth % vs Non-GAAP TTM EPS right above
+              if (dsIdx === 1) {
+                const tVal = tEps[i];
+                if (tVal != null && tVal > 0) {
+                  const gr = ((val / tVal) - 1) * 100;
+                  ctx.font = "700 10.5px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
+                  ctx.fillStyle = gr >= 0 ? "#059669" : "#dc2626";
+                  ctx.fillText(`${gr >= 0 ? "+" : ""}${gr.toFixed(0)}%`, bar.x, bar.y - 17);
+                }
+              }
+            });
+          });
+          ctx.restore();
+        },
+      };
+
       epsCompareChart = new Chart(ctx, {
         type: "bar",
         data: {
@@ -1587,16 +1619,24 @@
             { label: "NTM Forward EPS (Median of Mean)", data: fEps, backgroundColor: "#d97706", borderRadius: 6 },
           ],
         },
-        plugins: [makeBarLabelPlugin((v) => `$${Number(v).toFixed(2)}`)],
+        plugins: [epsLabelPlugin],
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          layout: { padding: { top: 22 } },
+          layout: { padding: { top: 34 } },
           plugins: {
             legend: { position: "top", align: "end", labels: { boxWidth: 12, font: { size: 12 } } },
             tooltip: {
               callbacks: {
-                label: (ctx) => `${ctx.dataset.label}: ${ctx.parsed.y != null ? "US$" + ctx.parsed.y.toFixed(2) : "—"}`,
+                label: (ctx) => {
+                  const v = ctx.parsed.y;
+                  if (v == null) return `${ctx.dataset.label}: —`;
+                  if (ctx.datasetIndex === 1 && tEps[ctx.dataIndex] > 0) {
+                    const gr = ((v / tEps[ctx.dataIndex]) - 1) * 100;
+                    return `${ctx.dataset.label}: US$${v.toFixed(2)} (${gr >= 0 ? "+" : ""}${gr.toFixed(1)}% vs TTM)`;
+                  }
+                  return `${ctx.dataset.label}: US$${v.toFixed(2)}`;
+                },
               },
             },
           },
@@ -1604,7 +1644,7 @@
             x: { grid: { display: false } },
             y: {
               grid: { color: "#f1f5f9" },
-              grace: "12%",
+              grace: "18%",
               ticks: { callback: (v) => `$${v}` },
             },
           },
