@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="zh-Hant-TW"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>研究回顧追蹤</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<style>html,body{margin:0;background:#eef1f6}@media (prefers-color-scheme: dark){html,body{background:#0a0e16}}#dash-root{max-width:1200px;margin:0 auto;padding:12px}</style>
+</head><body>
+<script>
+/* Read-only stand-in for the Claude Data dashboard runtime. Data snapshot: closes of 2026-12-24. */
+(() => {
+  const SETS = {"valuations":{"rows":[{"code":"3680","company":"家登","report":"家登精密研究報告","report_url":"https://claude.ai/artifact/NHuGXcjSAePkNpaS8yJyFi","base_date":"2026-10-13","base_price":553,"target":448.7,"target_note":"","irr_note":"年化約負 15.7%（未含股利）","method":"2027E 本業 EPS × 25.0 倍，加家碩持股、四個催化劑、業外投資","close":380,"close_date":"2026-12-24","last_event":"2026/10/29 台新 TPEx Corporate Day（新加坡）","next_event":"尚未公告；2026 年的年度法說在 3/12，推論 2027 年 3 月中前後"},{"code":"6953","company":"家碩","report":"家碩科技研究報告","report_url":"https://claude.ai/artifact/MhQ9uqxQML9JGgfDvHpaxA","base_date":"2026-10-06","base_price":259,"target":298,"target_note":"","irr_note":"","method":"2027E EPS × 24 倍","close":182,"close_date":"2026-12-24","last_event":"2026/06/09 元大第二季投資論壇","next_event":"尚未公告"},{"code":"7769","company":"鴻勁","report":"鴻勁3Q26詳盡版","report_url":"https://claude.ai/artifact/VYYQmvEDLGcY1S6DywXxtn","base_date":"2026-11-16","base_price":3695,"target":4020,"target_note":"","irr_note":"約 9%","method":"2027E 本業 EPS × 21.4 倍","close":2450,"close_date":"2026-12-24","last_event":"2026/12/04 中國信託證券 2026 年第四季前瞻論壇","next_event":"尚未公告；2026 年的年度法說在 3/12，推論 2027 年 3 月中前後"},{"code":"6223","company":"旺矽","report":"旺矽三年成長估值","report_url":"https://claude.ai/artifact/2Rus3E3N1AkpN5y5GA7Rum","base_date":"2026-11-16","base_price":4305,"target":1675,"target_note":"","irr_note":"負 56.4%","method":"2027E EPS × 16.1 倍（PEG 0.70 × 營業利益 CAGR 22.9%）","close":2955,"close_date":"2026-12-24","last_event":"2026/12/03 國泰證券第四季論壇","next_event":"尚未公告"},{"code":"4749","company":"新應材","report":"新應材研究","report_url":"https://claude.ai/artifact/PXjGWp7TAqrrZUCKuNVGsL","base_date":"2026-11-25","base_price":576,"target":481,"target_note":"","irr_note":"負 13.7%","method":"2027E EPS × 30 倍，加每股淨現金","close":636,"close_date":"2026-12-24","last_event":"2026/11/24 花旗 Taiwan Corporate Day","next_event":"尚未公告；2026 年的年度法說在 3/12，推論 2027 年 3 月中前後"}],"meta":[{"label":"收盤價來源","value":"Yahoo chart API 日收盤，2026/12/24 自動更新"},{"label":"基準","value":"各報告的目標價與當時股價，原文抄錄"}]},"assumptions":{"rows":[{"key":"3680-1","code":"3680","company":"家登","no":1,"assumption":"EUV POD 營收 2026 年成長約 55%，2027 年再成長約 22%","basis":"公司說 2026 年出貨增逾 50%（法說 2026/08/27） ｜ 1 至 7 月營收已達 2025 全年 82%（公司簡報） ｜ 2027 年用汰換週期推：需求 ＝ 存量增加 ＋ 上年存量 ÷ 壽命 2.5 年，存量依 ASML 累計 EUV 裝機","status":"還沒有資料","confirmed":"待確認","evidence":"報告後公司沒有拆出 EUV POD 的數字。全公司 10 月營收年增 24%、前 10 月年增 34%，產能滿載、訂單看到 2027 年（公司說法）","evidence_source":"經濟日報 2026/11/10","evidence_url":"https://money.udn.com/money/story/11074/9868538","next_check":"2026 年報與年度法說（約 2027 年 3 月）","checked":"2026-12-03"},{"key":"3680-2","code":"3680","company":"家登","no":2,"assumption":"2027 年營業利益率 19.2%（毛利率 44.6%、費用率 25.4%）","basis":"產品毛利率 EUV POD 55%、FOUP 33%、先進封裝 47% 加權（推估；公司只說光罩載具高於集團平均約 43%） ｜ 費用用季度迴歸加新廠開辦費 ｜ 公司 2026 年指引毛利率 40% 至 45%、費用率控制在現有水準","status":"還沒有資料","confirmed":"待確認","evidence":"前三季財報已公布（淨利年增，EPS 12.54 元），單季毛利率與營益率本頁還沒取得","evidence_source":"MoneyDJ 2026/11/11","evidence_url":"https://m.moneydj.com/stock_c.aspx?a=AS3680","next_check":"補讀 3Q26 財報；之後是 2026 年報","checked":"2026-12-03"},{"key":"3680-3","code":"3680","company":"家登","no":3,"assumption":"先進封裝載具 2026 年約 5 倍、2027 年倍增、2028 年再增 50%，成功機率 80%","basis":"1 至 7 月營收為 2025 全年的 244%（壹蘋） ｜ 韓系大廠訂單 2027 年出貨（時報資訊 2026/10/08） ｜ 已通過台積電與日月光驗證並出貨（公司說法）","status":"還沒有資料","confirmed":"待確認","evidence":"報告後沒有新的先進封裝拆分數字","evidence_source":"","evidence_url":"","next_check":"2026 年報與年度法說","checked":"2026-12-03"},{"key":"6953-1","code":"6953","company":"家碩","no":1,"assumption":"營收跟著台積電新廠進機的時點走，2027 年營收成長約 30%","basis":"家碩賣給台積電的營收與台積電前一年資本支出成長的相關係數只有 0.29 ｜ 2024 年台積電資本支出沒成長，家碩的台積電營收卻多 54%，因為寶山 2 奈米一期 4 月進機、亞利桑那一期年底量產 ｜ 2027 年台灣約 3 期新廠、南科加期、海外 1.75 期同時進機；新廠 2027 年第二季投運","status":"還沒有資料","confirmed":"待確認","evidence":"前三季營收年增 21.0%（本頁計算：11.24 億 ÷ 9.29 億 − 1），比模型 2026 年全年約 16% 的步調快；2027 年的部分要等明年","evidence_source":"公開資訊觀測站重訊，經 Yahoo 股市 2026/11/10","evidence_url":"https://tw.stock.yahoo.com/news/%E5%AE%B6%E7%A2%A9-%E5%85%AC%E5%91%8A%E6%9C%AC%E5%85%AC%E5%8F%B8%E8%91%A3%E4%BA%8B%E6%9C%83%E9%80%9A%E9%81%8E115%E5%B9%B4%E7%AC%AC%E4%B8%89%E5%AD%A3%E5%90%88%E4%BD%B5%E8%B2%A1%E5%8B%99%E5%A0%B1%E5%91%8A-071900118.html","next_check":"2026 年報；台積電各廠進機時程","checked":"2026-12-03"},{"key":"6953-2","code":"6953","company":"家碩","no":2,"assumption":"2027 年毛利率約 47%","basis":"基準 49%：1H26 50.0%、近五季平均 49.0% ｜ 加規模效益 0.6、減新廠折舊 2.0、減新品類學習曲線 1.0 個百分點 ｜ 交叉驗證：2023 年高點 48.5% 扣折舊約 2 個百分點約 46.5%","status":"還沒有資料","confirmed":"待確認","evidence":"前三季毛利率 49.1%（本頁計算：毛利 5.51 億 ÷ 營收 11.24 億），和 49% 的基準一致；折舊與學習曲線的扣減要等新廠投產後才看得到","evidence_source":"公開資訊觀測站重訊，經 Yahoo 股市 2026/11/10","evidence_url":"https://tw.stock.yahoo.com/news/%E5%AE%B6%E7%A2%A9-%E5%85%AC%E5%91%8A%E6%9C%AC%E5%85%AC%E5%8F%B8%E8%91%A3%E4%BA%8B%E6%9C%83%E9%80%9A%E9%81%8E115%E5%B9%B4%E7%AC%AC%E4%B8%89%E5%AD%A3%E5%90%88%E4%BD%B5%E8%B2%A1%E5%8B%99%E5%A0%B1%E5%91%8A-071900118.html","next_check":"2027 年第二、三季財報","checked":"2026-12-03"},{"key":"6953-3","code":"6953","company":"家碩","no":3,"assumption":"2026 年底合約負債要比 6 月底多約 39%（報告稱整份估值最關鍵的數字）","basis":"歷年營收約是前一年底合約負債的 2.05 倍（中位數） ｜ 要撐 2027 年成長三成，年底要到 6 月底的約 1.39 倍","status":"還沒有資料","confirmed":"待確認","evidence":"9 月底合約負債本頁還沒取得（要看 3Q26 財報附註）","evidence_source":"","evidence_url":"","next_check":"補讀 3Q26 財報附註；2026 年報","checked":"2026-12-03"},{"key":"7769-1","code":"7769","company":"鴻勁","no":1,"assumption":"2027 年設備營收成長約 40%","basis":"三把尺互相對得上：台積電 CoWoS 產能、鴻勁自己的產能、Advantest 的供需說法（推估，信心中） ｜ 公司 2027 年產能擴充 50%，以產值計","status":"還沒有資料","confirmed":"待確認","evidence":"報告後公司沒有新的 2027 年數字；12/04 中信證券前瞻論壇後，查無新的公開數字或媒體報導（2026/12/07 查）","evidence_source":"","evidence_url":"","next_check":"2026 年報與年度法說（約 2027 年 3 月）","checked":"2026-12-07"},{"key":"7769-2","code":"7769","company":"鴻勁","no":2,"assumption":"2027 年毛利率約 56%、營業費用率約 8%，維持在公司 55% 至 60% 的毛利率區間內","basis":"前三季毛利率 56.5%、3Q26 56.9%（財報）；公司給的毛利率區間 55% 至 60%（3Q26 法說） ｜ 前三季費用率 7.1%（財報）；年報寫研發費用約占營收 5%、實際只有 3.6%，取 8% 是保守上緣 ｜ 管理層說高 ASP 設備 2027 下半年認列後獲利趨勢向上（3Q26 法說，公司說法）","status":"還沒有資料","confirmed":"待確認","evidence":"報告後還沒有新財報；基準是 3Q26 毛利率 56.9%、前三季費用率 7.1%；12/04 中信證券前瞻論壇後，查無新的公開數字或媒體報導（2026/12/07 查）","evidence_source":"","evidence_url":"","next_check":"4Q26 財報與年度法說（約 2027 年 3 月）","checked":"2026-12-07"},{"key":"7769-3","code":"7769","company":"鴻勁","no":3,"assumption":"2027 年產能 +50% 是產值不是台數，單價上升已算在裡面","basis":"總經理說以產值衡量，一台機台產值可能等同過去兩台（3Q26 法說 2026/10/28） ｜ Mega Tray 占客戶 2027 年訂單 20% 至 30%，完整系統 ASP 可能高 30% 以上（公司說法）","status":"還沒有資料","confirmed":"待確認","evidence":"報告後沒有新的公司數字；12/04 中信證券前瞻論壇後，查無新的公開數字或媒體報導（2026/12/07 查）","evidence_source":"","evidence_url":"","next_check":"2026 年報與年度法說","checked":"2026-12-07"},{"key":"6223-1","code":"6223","company":"旺矽","no":1,"assumption":"2027 年營收成長 62.8%，擴產要比 8 月的計畫更快","basis":"公司 8 月說 2027 年成長不低於 2026 年（壹蘋 2026/08/17） ｜ 先進式要長約八成：2027 年平均約要 793 萬針，8 月計畫約 688 萬針、法人估約 910 萬針","status":"動搖","confirmed":"待確認","evidence":"11/16 法說公司預估 2027 年營收年增至少 50%，產能計畫仍是 MEMS 至少加 250 萬針、VPC 加 50 萬針，和 8 月相同；大摩認為 12 月預算定案後可能上調。這場法說和報告同一天，報告可能沒納入","evidence_source":"經濟日報 2026/11/16","evidence_url":"https://money.udn.com/money/story/5607/9887407","next_check":"12 月預算定案後的產能更新；4Q26 財報","checked":"2026-12-03"},{"key":"6223-2","code":"6223","company":"旺矽","no":2,"assumption":"2027 年毛利率 59.4%，2028 年起長期約 56%（先進式 58%），新增營收的費用率 22%","basis":"先進式 58%：Technoprobe 2019 至 2023 年平均 58.2%；旺矽高峰約 65.8% 扣掉稼動率與缺貨溢價後 58.3% 至 60.4% ｜ 費用率取 2025→2026E 約 18.8% 與 2022→2025 年約 25.1% 之間","status":"還沒有資料","confirmed":"待確認","evidence":"公司 11/16 預估 2027 年毛利率高於 60%（公司說法），比假設高，方向是假設偏保守；還沒有實際數字","evidence_source":"經濟日報 2026/11/16","evidence_url":"https://money.udn.com/money/story/5607/9887407","next_check":"4Q26 財報：毛利率是否守在 61% 以上、費用率是否續降","checked":"2026-12-03"},{"key":"6223-3","code":"6223","company":"旺矽","no":3,"assumption":"2028 至 2030 年旺矽拿到 MEMS 市場增量的 30%","basis":"2026 年底到 2027 年底兩家擴產增量裡，旺矽占 21.8% 至 24.5% ｜ 客戶刻意保留第二供應商（董事長，2025/08/20） ｜ 合作開發能見度到 2028 年、合約負債占單季營收由 41.0% 升到 76.9%、通過 NVIDIA Rubin 認證","status":"還沒有資料","confirmed":"待確認","evidence":"要等 2028 年的資料","evidence_source":"","evidence_url":"","next_check":"2027 年各季財報與擴產計畫","checked":"2026-12-03"},{"key":"4749-1","code":"4749","company":"新應材","no":1,"assumption":"2027 年營收成長 30%","basis":"高雄二期 2027 年第一季量產、台積電 2 奈米產能 2027 年再倍增（媒體轉述） ｜ 公司說二期 2027 年不會滿載（2026/03/12 法說），信心中低 ｜ 2026 年前三季實際年增 19.9%","status":"還沒有資料","confirmed":"待確認","evidence":"報告後沒有新數字","evidence_source":"","evidence_url":"","next_check":"2026 年報與年度法說（約 2027 年 3 月）","checked":"2026-12-03"},{"key":"4749-2","code":"4749","company":"新應材","no":2,"assumption":"毛利率 47%、營業費用率 21.5%（營益率 25.5%）","basis":"3Q26 毛利率 47.6%、前三季 45.9%（Bloomberg），高於公司指引約 43%，屬偏樂觀端 ｜ 費用率 ＝ 前三季 20.5% 加 1 個百分點：研發多 1.6 億元、管理費用多 1 億元、折舊增加（公司說法）","status":"還沒有資料","confirmed":"待確認","evidence":"報告後沒有新數字","evidence_source":"","evidence_url":"","next_check":"4Q26 財報","checked":"2026-12-03"},{"key":"4749-3","code":"4749","company":"新應材","no":3,"assumption":"Rinse 在 N2 維持獨家，A16、A14 材料打得進去，默克拿不走份額","basis":"前段材料在量產前五年就開始共同開發；2 奈米材料花超過 6 年、1,400 次送樣（今周刊 2026/08/31） ｜ A16、A14 材料驗證中（公司 2026/03/12 法說） ｜ 晶圓廠不輕易換掉能用的材料（杜邦的例子）","status":"還沒有資料","confirmed":"待確認","evidence":"A16、A14 材料要到 2026 年底至 2027 年才定案","evidence_source":"","evidence_url":"","next_check":"A16、A14 材料定案消息","checked":"2026-12-03"}],"meta":[{"label":"判定方式","value":"Claude 依財報、法說與新聞提出建議狀態，待確認"},{"label":"假設依據","value":"抄自各公司基準報告"}]},"prices":{"rows":[{"code":"3680","date":"2026-10-13","close":553},{"code":"3680","date":"2026-10-14","close":549},{"code":"3680","date":"2026-10-15","close":513},{"code":"3680","date":"2026-10-16","close":513},{"code":"3680","date":"2026-10-19","close":507},{"code":"3680","date":"2026-10-20","close":507},{"code":"3680","date":"2026-10-21","close":521},{"code":"3680","date":"2026-10-22","close":503},{"code":"3680","date":"2026-10-23","close":503},{"code":"3680","date":"2026-10-27","close":505},{"code":"3680","date":"2026-10-28","close":532},{"code":"3680","date":"2026-10-29","close":521},{"code":"3680","date":"2026-10-30","close":492.5},{"code":"3680","date":"2026-11-02","close":489},{"code":"3680","date":"2026-11-03","close":440.5},{"code":"3680","date":"2026-11-04","close":442.5},{"code":"3680","date":"2026-11-05","close":408.5},{"code":"3680","date":"2026-11-06","close":384},{"code":"3680","date":"2026-11-09","close":422},{"code":"3680","date":"2026-11-10","close":421},{"code":"3680","date":"2026-11-11","close":435.5},{"code":"3680","date":"2026-11-12","close":395.5},{"code":"3680","date":"2026-11-13","close":403.5},{"code":"3680","date":"2026-11-16","close":375.5},{"code":"3680","date":"2026-11-17","close":356},{"code":"3680","date":"2026-11-18","close":357.5},{"code":"3680","date":"2026-11-19","close":327},{"code":"3680","date":"2026-11-20","close":299.5},{"code":"3680","date":"2026-11-23","close":329},{"code":"3680","date":"2026-11-24","close":361.5},{"code":"3680","date":"2026-11-25","close":335.5},{"code":"3680","date":"2026-11-26","close":351.5},{"code":"3680","date":"2026-11-27","close":348.5},{"code":"3680","date":"2026-11-30","close":374},{"code":"3680","date":"2026-12-01","close":396.5},{"code":"3680","date":"2026-12-02","close":384},{"code":"3680","date":"2026-12-03","close":402},{"code":"3680","date":"2026-12-04","close":389.5},{"code":"3680","date":"2026-12-07","close":361},{"code":"3680","date":"2026-12-08","close":368},{"code":"3680","date":"2026-12-09","close":365},{"code":"3680","date":"2026-12-10","close":379.5},{"code":"3680","date":"2026-12-11","close":358.5},{"code":"3680","date":"2026-12-14","close":368.5},{"code":"3680","date":"2026-12-15","close":346.5},{"code":"3680","date":"2026-12-16","close":361.5},{"code":"3680","date":"2026-12-17","close":377},{"code":"3680","date":"2026-12-18","close":377},{"code":"3680","date":"2026-12-21","close":377.5},{"code":"3680","date":"2026-12-22","close":378.5},{"code":"3680","date":"2026-12-23","close":362},{"code":"3680","date":"2026-12-24","close":380},{"code":"6953","date":"2026-10-06","close":259},{"code":"6953","date":"2026-10-07","close":257},{"code":"6953","date":"2026-10-08","close":255},{"code":"6953","date":"2026-10-12","close":250},{"code":"6953","date":"2026-10-13","close":246},{"code":"6953","date":"2026-10-14","close":244},{"code":"6953","date":"2026-10-15","close":234},{"code":"6953","date":"2026-10-16","close":238},{"code":"6953","date":"2026-10-19","close":233},{"code":"6953","date":"2026-10-20","close":235},{"code":"6953","date":"2026-10-21","close":237},{"code":"6953","date":"2026-10-22","close":229},{"code":"6953","date":"2026-10-23","close":229},{"code":"6953","date":"2026-10-27","close":230.5},{"code":"6953","date":"2026-10-28","close":233},{"code":"6953","date":"2026-10-29","close":229.5},{"code":"6953","date":"2026-10-30","close":219},{"code":"6953","date":"2026-11-02","close":220},{"code":"6953","date":"2026-11-03","close":209},{"code":"6953","date":"2026-11-04","close":209.5},{"code":"6953","date":"2026-11-05","close":208},{"code":"6953","date":"2026-11-06","close":191},{"code":"6953","date":"2026-11-09","close":203.5},{"code":"6953","date":"2026-11-10","close":218.5},{"code":"6953","date":"2026-11-11","close":209},{"code":"6953","date":"2026-11-12","close":208},{"code":"6953","date":"2026-11-13","close":206},{"code":"6953","date":"2026-11-16","close":195},{"code":"6953","date":"2026-11-17","close":187.5},{"code":"6953","date":"2026-11-18","close":192.5},{"code":"6953","date":"2026-11-19","close":176},{"code":"6953","date":"2026-11-20","close":162.5},{"code":"6953","date":"2026-11-23","close":173.5},{"code":"6953","date":"2026-11-24","close":190.5},{"code":"6953","date":"2026-11-25","close":180},{"code":"6953","date":"2026-11-26","close":186.5},{"code":"6953","date":"2026-11-27","close":191},{"code":"6953","date":"2026-11-30","close":191},{"code":"6953","date":"2026-12-01","close":192},{"code":"6953","date":"2026-12-02","close":191},{"code":"6953","date":"2026-12-03","close":189.5},{"code":"6953","date":"2026-12-04","close":189},{"code":"6953","date":"2026-12-07","close":182},{"code":"6953","date":"2026-12-08","close":184},{"code":"6953","date":"2026-12-09","close":181.5},{"code":"6953","date":"2026-12-10","close":195},{"code":"6953","date":"2026-12-11","close":195},{"code":"6953","date":"2026-12-14","close":175.5},{"code":"6953","date":"2026-12-15","close":167},{"code":"6953","date":"2026-12-16","close":167},{"code":"6953","date":"2026-12-17","close":183.5},{"code":"6953","date":"2026-12-18","close":177.5},{"code":"6953","date":"2026-12-21","close":184},{"code":"6953","date":"2026-12-22","close":181.5},{"code":"6953","date":"2026-12-23","close":179},{"code":"6953","date":"2026-12-24","close":182},{"code":"7769","date":"2026-11-16","close":3695},{"code":"7769","date":"2026-11-17","close":3505},{"code":"7769","date":"2026-11-18","close":3565},{"code":"7769","date":"2026-11-19","close":3210},{"code":"7769","date":"2026-11-20","close":2890},{"code":"7769","date":"2026-11-23","close":2910},{"code":"7769","date":"2026-11-24","close":3200},{"code":"7769","date":"2026-11-25","close":3065},{"code":"7769","date":"2026-11-26","close":3150},{"code":"7769","date":"2026-11-27","close":3055},{"code":"7769","date":"2026-11-30","close":3360},{"code":"7769","date":"2026-12-01","close":3575},{"code":"7769","date":"2026-12-02","close":3380},{"code":"7769","date":"2026-12-03","close":3590},{"code":"7769","date":"2026-12-04","close":3375},{"code":"7769","date":"2026-12-07","close":3040},{"code":"7769","date":"2026-12-08","close":3020},{"code":"7769","date":"2026-12-09","close":2990},{"code":"7769","date":"2026-12-10","close":3055},{"code":"7769","date":"2026-12-11","close":2750},{"code":"7769","date":"2026-12-14","close":2685},{"code":"7769","date":"2026-12-15","close":2585},{"code":"7769","date":"2026-12-16","close":2840},{"code":"7769","date":"2026-12-17","close":2840},{"code":"7769","date":"2026-12-18","close":2750},{"code":"7769","date":"2026-12-21","close":2820},{"code":"7769","date":"2026-12-22","close":2635},{"code":"7769","date":"2026-12-23","close":2445},{"code":"7769","date":"2026-12-24","close":2450},{"code":"6223","date":"2026-11-16","close":4305},{"code":"6223","date":"2026-11-17","close":3995},{"code":"6223","date":"2026-11-18","close":4390},{"code":"6223","date":"2026-11-19","close":3955},{"code":"6223","date":"2026-11-20","close":3560},{"code":"6223","date":"2026-11-23","close":3805},{"code":"6223","date":"2026-11-24","close":4185},{"code":"6223","date":"2026-11-25","close":3770},{"code":"6223","date":"2026-11-26","close":4115},{"code":"6223","date":"2026-11-27","close":3930},{"code":"6223","date":"2026-11-30","close":4320},{"code":"6223","date":"2026-12-01","close":4750},{"code":"6223","date":"2026-12-02","close":4600},{"code":"6223","date":"2026-12-03","close":5060},{"code":"6223","date":"2026-12-04","close":4955},{"code":"6223","date":"2026-12-07","close":4460},{"code":"6223","date":"2026-12-08","close":4225},{"code":"6223","date":"2026-12-09","close":4020},{"code":"6223","date":"2026-12-10","close":4420},{"code":"6223","date":"2026-12-11","close":3980},{"code":"6223","date":"2026-12-14","close":3925},{"code":"6223","date":"2026-12-15","close":3700},{"code":"6223","date":"2026-12-16","close":3810},{"code":"6223","date":"2026-12-17","close":4160},{"code":"6223","date":"2026-12-18","close":3745},{"code":"6223","date":"2026-12-21","close":3465},{"code":"6223","date":"2026-12-22","close":3295},{"code":"6223","date":"2026-12-23","close":2970},{"code":"6223","date":"2026-12-24","close":2955},{"code":"4749","date":"2026-11-25","close":576},{"code":"4749","date":"2026-11-26","close":584},{"code":"4749","date":"2026-11-27","close":587},{"code":"4749","date":"2026-11-30","close":645},{"code":"4749","date":"2026-12-01","close":709},{"code":"4749","date":"2026-12-02","close":681},{"code":"4749","date":"2026-12-03","close":702},{"code":"4749","date":"2026-12-04","close":678},{"code":"4749","date":"2026-12-07","close":621},{"code":"4749","date":"2026-12-08","close":639},{"code":"4749","date":"2026-12-09","close":635},{"code":"4749","date":"2026-12-10","close":630},{"code":"4749","date":"2026-12-11","close":583},{"code":"4749","date":"2026-12-14","close":560},{"code":"4749","date":"2026-12-15","close":553},{"code":"4749","date":"2026-12-16","close":568},{"code":"4749","date":"2026-12-17","close":606},{"code":"4749","date":"2026-12-18","close":596},{"code":"4749","date":"2026-12-21","close":592},{"code":"4749","date":"2026-12-22","close":625},{"code":"4749","date":"2026-12-23","close":623},{"code":"4749","date":"2026-12-24","close":636}],"meta":[{"label":"來源","value":"Yahoo Finance 日收盤（query1.finance.yahoo.com/v8/finance/chart，.TW 上市、.TWO 上櫃），2026/12/24 收盤後讀取"},{"label":"區間","value":"各公司基準報告的股價日到 2026/12/24"}]}};
+  const calcs = {}, draws = [];
+  const copy = (o) => JSON.parse(JSON.stringify(o));
+  const data = (id) => {
+    if (SETS[id]) return { status: 'ok', data: copy(SETS[id].rows || []), meta: SETS[id].meta || [], refreshing: false, truncated: false };
+    if (calcs[id]) {
+      try { return { status: 'ok', data: calcs[id].fn(...calcs[id].inputs.map((i) => data(i).data)), refreshing: false, truncated: false }; }
+      catch (e) { return { status: 'error', data: null, message: String(e) }; }
+    }
+    return { status: 'missing', data: [] };
+  };
+  const runAll = () => draws.forEach(([name, fn]) => document.querySelectorAll('[data-draw="' + name + '"]').forEach((el) => { try { fn(el); } catch (e) { console.error(name, e); } }));
+  window.dash = {
+    data,
+    calc: (id, spec) => { calcs[id] = { inputs: spec.inputs || [], fn: spec.fn }; },
+    loader: () => {},
+    params: () => ({}),
+    setLink: () => {},
+    draw: (name, fn) => { draws.push([name, fn]); }
+  };
+  let t = 0, w = 0;
+  const start = () => { w = innerWidth; runAll(); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else setTimeout(start, 0);
+  addEventListener('resize', () => { if (innerWidth === w) return; clearTimeout(t); t = setTimeout(start, 150); });
+})();
+</script>
+<div id="dash-root">
+<meta name="dash-one-writer">
+<meta name="dash-form" content="freeform">
+<style>
+.lg{--bg:#eef1f6;--surface:#ffffff;--sunk:#f3f5f9;--line:#e2e7ef;--fg:#0e1726;--muted:#66728a;--accent:#3346d3;--accent-soft:#e8ebfc;--up:#0f8a5f;--down:#d0453b;--warn:#a86b00;--bench:#c97a1e;--hero1:#3346d3;--hero2:#18257f;
+  --shadow:0 1px 2px rgba(14,23,38,.04),0 10px 30px -18px rgba(14,23,38,.18);
+  --f:"Geist","Inter",system-ui,-apple-system,"Segoe UI","PingFang TC","Noto Sans TC",sans-serif;--mono:"Geist Mono",ui-monospace,"SF Mono",Menlo,monospace;
+  font-family:var(--f);color:var(--fg);background:var(--bg);font-size:14.5px;line-height:1.5;-webkit-font-smoothing:antialiased;
+  background-image:radial-gradient(1100px 380px at 12% -120px,color-mix(in srgb,var(--accent) 14%,transparent),transparent 70%);background-repeat:no-repeat;
+  padding:24px max(14px,2vw) 64px;border-radius:14px;display:flex;flex-direction:column;gap:18px}
+@media (prefers-color-scheme: dark){.lg{--bg:#0a0e16;--surface:#111827;--sunk:#182133;--line:#232e44;--fg:#e8edf6;--muted:#8a96ac;--accent:#8c9dff;--accent-soft:#1b2447;--up:#3fcf8e;--down:#ff6f62;--warn:#f0b450;--bench:#f0a35a;--hero1:#3a4fdb;--hero2:#161f5c;--shadow:0 1px 0 rgba(255,255,255,.03) inset,0 12px 32px -20px rgba(0,0,0,.6)}}
+.lg *{box-sizing:border-box}
+.lg h1,.lg h2,.lg h3{margin:0;letter-spacing:-.02em;text-wrap:balance}
+.lg h1{font-size:30px;font-weight:700;letter-spacing:-.025em}
+.lg h2{font-size:17px;font-weight:650}
+.lg h3{font-size:14px;font-weight:600}
+.lg .label{font-size:11px;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);font-weight:600}
+.lg .muted{color:var(--muted)}
+.lg .num{font-family:var(--mono);font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1,"zero" 1}
+.lg .up{color:var(--up)} .lg .down{color:var(--down)}
+.lg a{color:var(--accent);text-decoration:none} .lg a:hover{text-decoration:underline}
+.lg header.top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+.lg .status{display:flex;flex-wrap:wrap;gap:8px}
+.lg .pill{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;border:1px solid var(--line);background:var(--surface);font-size:12.5px;color:var(--muted);font-weight:500}
+.lg .pill .dot{width:7px;height:7px;border-radius:50%;background:currentColor}
+.lg .pill.ok{color:var(--up)} .lg .pill.warn{color:var(--warn)}
+.lg .secnav{position:sticky;top:6px;z-index:5;display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;padding:6px;background:color-mix(in srgb,var(--surface) 86%,transparent);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border:1px solid var(--line);border-radius:999px;box-shadow:var(--shadow)}
+.lg .secnav::-webkit-scrollbar{display:none}
+.lg .secnav button{font:inherit;border:0;background:transparent;color:var(--muted);border-radius:999px;padding:6px 13px;white-space:nowrap;font-size:13px;font-weight:500;cursor:pointer}
+.lg .secnav button:hover{color:var(--fg);background:var(--sunk)}
+.lg .secnav button.on{background:var(--fg);color:var(--surface)}
+.lg .summary{display:grid;grid-template-columns:1.6fr repeat(3,minmax(0,1fr));gap:12px}
+.lg .summary>div{min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px 18px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:4px}
+.lg .summary>div.hero{background:linear-gradient(140deg,var(--hero1),var(--hero2));border-color:transparent;color:#fff;position:relative;overflow:hidden}
+.lg .summary>div.hero::after{content:"";position:absolute;right:-60px;top:-60px;width:200px;height:200px;border-radius:50%;background:radial-gradient(closest-side,rgba(255,255,255,.18),transparent)}
+.lg .summary>div.hero .label,.lg .summary>div.hero .sub{color:rgba(255,255,255,.8)}
+.lg .big{font-size:30px;font-weight:700;letter-spacing:-.02em;line-height:1.15}
+.lg .val{font-size:22px;font-weight:600;letter-spacing:-.01em;line-height:1.2}
+.lg .sub{font-size:12.5px;color:var(--muted)}
+@media (max-width:820px){.lg .summary{grid-template-columns:1fr 1fr}.lg .summary>div.hero{grid-column:1/-1}}
+.lg section.panel{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:22px 22px 20px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:16px;min-width:0;scroll-margin-top:70px}
+.lg .panel-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:10px}
+.lg .tick{font-family:var(--mono);font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--sunk);color:var(--muted);margin-left:8px;vertical-align:middle}
+.lg .meta{font-size:12.5px;color:var(--muted)}
+.lg .conc{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.lg .conc>div{background:var(--sunk);border:1px solid var(--line);border-radius:12px;padding:12px 14px;min-width:0}
+.lg .conc .h{font-size:12px;color:var(--muted)}
+.lg .conc .v{font-family:var(--mono);font-size:20px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+@media (max-width:620px){.lg .conc{grid-template-columns:1fr 1fr}}
+.lg .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;color:var(--muted)}
+.lg .legend i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.lg .legend i.dash{background:repeating-linear-gradient(90deg,var(--bench) 0 5px,transparent 5px 8px)}
+.lg .cbox{position:relative;min-height:250px}
+.lg .tip{position:absolute;pointer-events:none;z-index:3;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow);border-radius:10px;padding:7px 10px;font-size:12px;white-space:nowrap;font-family:var(--mono)}
+.lg .asms{display:flex;flex-direction:column;gap:10px}
+.lg .asm{border:1px solid var(--line);border-radius:14px;padding:14px 16px;background:var(--surface)}
+.lg .asm .row1{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+.lg .asm .t{font-weight:600;font-size:14.5px;margin:0;flex:1 1 260px}
+.lg .chip{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:600;white-space:nowrap;background:var(--sunk)}
+.lg .chip .dot{width:7px;height:7px;border-radius:50%;background:currentColor}
+.lg .c-ok{color:var(--up)} .lg .c-warn{color:var(--warn)} .lg .c-bad{color:var(--down)} .lg .c-none{color:var(--muted)}
+.lg .chip small{font-weight:500;color:var(--muted)}
+.lg .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:10px}
+@media (max-width:720px){.lg .grid2{grid-template-columns:1fr}}
+.lg .grid2 ul{margin:4px 0 0;padding-left:1.1em;font-size:13px}
+.lg .grid2 p{margin:4px 0 0;font-size:13px}
+.lg .nextck{margin-top:10px;font-size:12px;color:var(--muted);border-top:1px dashed var(--line);padding-top:8px}
+.lg .tscroll{overflow-x:auto;margin:0 -22px;padding:0 22px}
+.lg table{width:100%;border-collapse:collapse;font-size:13.5px}
+.lg th{font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:600;text-align:right;padding:10px 12px;background:var(--sunk);border-bottom:1px solid var(--line);white-space:nowrap}
+.lg th:first-child{border-radius:10px 0 0 10px} .lg th:last-child{border-radius:0 10px 10px 0}
+.lg td{padding:11px 12px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;font-family:var(--mono);font-variant-numeric:tabular-nums}
+.lg th:first-child,.lg td:first-child,.lg td.l,.lg th.l{text-align:left}
+.lg td.l{font-family:var(--f)}
+.lg td.wrap{white-space:normal;min-width:200px;font-family:var(--f);font-size:12.5px}
+.lg tbody tr:last-child td{border-bottom:0}
+.lg tbody tr:hover td{background:var(--sunk)}
+@media (max-width:560px){.lg{padding:16px 10px 48px}.lg section.panel{padding:16px 14px;border-radius:16px}.lg .tscroll{margin:0 -14px;padding:0 14px}.lg h1{font-size:26px}.lg .big{font-size:26px}}
+</style>
+<div class="lg">
+  <header class="top">
+    <div>
+      <div class="label">台股半導體研究 · 研究回顧</div>
+      <h1 id="top">研究回顧追蹤</h1>
+    </div>
+    <div class="status">
+      <span class="pill"><span class="dot"></span>股價 <span data-draw="asof" data-source="valuations" data-field="close_date">—</span> 收盤</span>
+      <span class="pill warn"><span class="dot"></span>假設判斷皆待確認</span>
+    </div>
+  </header>
+  <nav class="secnav" aria-label="區段">
+    <button type="button" data-go="overview" class="on">總覽</button><button type="button" data-go="co-3680">家登</button><button type="button" data-go="co-6953">家碩</button><button type="button" data-go="co-7769">鴻勁</button><button type="button" data-go="co-6223">旺矽</button><button type="button" data-go="co-4749">新應材</button><button type="button" data-go="table">基準表</button>
+  </nav>
+
+  <section class="panel" id="overview">
+    <div class="panel-head"><h2>潛在漲幅或跌幅</h2><span class="meta">算式：目標價 ÷ 現價 − 1</span></div>
+    <div class="cbox" data-source="perf" data-draw="upbars"></div>
+  </section>
+
+  <section class="panel" id="co-3680">
+    <div class="panel-head"><h2>家登<span class="tick">3680</span></h2><span class="meta" data-draw="coreport" data-code="3680">—</span></div>
+    <div class="conc">
+      <div><div class="h">目標價</div><div class="v" data-draw="cotarget" data-code="3680" data-source="valuations" data-field="target" data-where="code=3680">—</div></div>
+      <div><div class="h">最新收盤</div><div class="v" data-draw="coclose" data-code="3680" data-source="valuations" data-field="close" data-where="code=3680">—</div></div>
+      <div><div class="h">潛在漲幅或跌幅</div><div class="v" data-draw="cogap" data-code="3680" data-source="perf" data-field="upside" data-where="code=3680">—</div></div>
+      <div><div class="h">報告後股價漲跌</div><div class="v" data-draw="cosince" data-code="3680" data-source="perf" data-field="since" data-where="code=3680">—</div></div>
+    </div>
+    <div class="legend"><span><i data-draw="lineSw"></i>每日收盤</span><span><i class="dash"></i>目標價</span></div>
+    <div class="cbox" id="chart-3680" data-source="prices valuations" data-draw="cochart" data-code="3680"></div>
+    <h3>關鍵假設與判斷</h3>
+    <div class="asms" data-draw="coasm" data-code="3680"></div>
+  </section>
+  <section class="panel" id="co-6953">
+    <div class="panel-head"><h2>家碩<span class="tick">6953</span></h2><span class="meta" data-draw="coreport" data-code="6953">—</span></div>
+    <div class="conc">
+      <div><div class="h">目標價</div><div class="v" data-draw="cotarget" data-code="6953" data-source="valuations" data-field="target" data-where="code=6953">—</div></div>
+      <div><div class="h">最新收盤</div><div class="v" data-draw="coclose" data-code="6953" data-source="valuations" data-field="close" data-where="code=6953">—</div></div>
+      <div><div class="h">潛在漲幅或跌幅</div><div class="v" data-draw="cogap" data-code="6953" data-source="perf" data-field="upside" data-where="code=6953">—</div></div>
+      <div><div class="h">報告後股價漲跌</div><div class="v" data-draw="cosince" data-code="6953" data-source="perf" data-field="since" data-where="code=6953">—</div></div>
+    </div>
+    <div class="legend"><span><i data-draw="lineSw"></i>每日收盤</span><span><i class="dash"></i>目標價</span></div>
+    <div class="cbox" id="chart-6953" data-source="prices valuations" data-draw="cochart" data-code="6953"></div>
+    <h3>關鍵假設與判斷</h3>
+    <div class="asms" data-draw="coasm" data-code="6953"></div>
+  </section>
+  <section class="panel" id="co-7769">
+    <div class="panel-head"><h2>鴻勁<span class="tick">7769</span></h2><span class="meta" data-draw="coreport" data-code="7769">—</span></div>
+    <div class="conc">
+      <div><div class="h">目標價</div><div class="v" data-draw="cotarget" data-code="7769" data-source="valuations" data-field="target" data-where="code=7769">—</div></div>
+      <div><div class="h">最新收盤</div><div class="v" data-draw="coclose" data-code="7769" data-source="valuations" data-field="close" data-where="code=7769">—</div></div>
+      <div><div class="h">潛在漲幅或跌幅</div><div class="v" data-draw="cogap" data-code="7769" data-source="perf" data-field="upside" data-where="code=7769">—</div></div>
+      <div><div class="h">報告後股價漲跌</div><div class="v" data-draw="cosince" data-code="7769" data-source="perf" data-field="since" data-where="code=7769">—</div></div>
+    </div>
+    <div class="legend"><span><i data-draw="lineSw"></i>每日收盤</span><span><i class="dash"></i>目標價</span></div>
+    <div class="cbox" id="chart-7769" data-source="prices valuations" data-draw="cochart" data-code="7769"></div>
+    <h3>關鍵假設與判斷</h3>
+    <div class="asms" data-draw="coasm" data-code="7769"></div>
+  </section>
+  <section class="panel" id="co-6223">
+    <div class="panel-head"><h2>旺矽<span class="tick">6223</span></h2><span class="meta" data-draw="coreport" data-code="6223">—</span></div>
+    <div class="conc">
+      <div><div class="h">目標價</div><div class="v" data-draw="cotarget" data-code="6223" data-source="valuations" data-field="target" data-where="code=6223">—</div></div>
+      <div><div class="h">最新收盤</div><div class="v" data-draw="coclose" data-code="6223" data-source="valuations" data-field="close" data-where="code=6223">—</div></div>
+      <div><div class="h">潛在漲幅或跌幅</div><div class="v" data-draw="cogap" data-code="6223" data-source="perf" data-field="upside" data-where="code=6223">—</div></div>
+      <div><div class="h">報告後股價漲跌</div><div class="v" data-draw="cosince" data-code="6223" data-source="perf" data-field="since" data-where="code=6223">—</div></div>
+    </div>
+    <div class="legend"><span><i data-draw="lineSw"></i>每日收盤</span><span><i class="dash"></i>目標價</span></div>
+    <div class="cbox" id="chart-6223" data-source="prices valuations" data-draw="cochart" data-code="6223"></div>
+    <h3>關鍵假設與判斷</h3>
+    <div class="asms" data-draw="coasm" data-code="6223"></div>
+  </section>
+  <section class="panel" id="co-4749">
+    <div class="panel-head"><h2>新應材<span class="tick">4749</span></h2><span class="meta" data-draw="coreport" data-code="4749">—</span></div>
+    <div class="conc">
+      <div><div class="h">目標價</div><div class="v" data-draw="cotarget" data-code="4749" data-source="valuations" data-field="target" data-where="code=4749">—</div></div>
+      <div><div class="h">最新收盤</div><div class="v" data-draw="coclose" data-code="4749" data-source="valuations" data-field="close" data-where="code=4749">—</div></div>
+      <div><div class="h">潛在漲幅或跌幅</div><div class="v" data-draw="cogap" data-code="4749" data-source="perf" data-field="upside" data-where="code=4749">—</div></div>
+      <div><div class="h">報告後股價漲跌</div><div class="v" data-draw="cosince" data-code="4749" data-source="perf" data-field="since" data-where="code=4749">—</div></div>
+    </div>
+    <div class="legend"><span><i data-draw="lineSw"></i>每日收盤</span><span><i class="dash"></i>目標價</span></div>
+    <div class="cbox" id="chart-4749" data-source="prices valuations" data-draw="cochart" data-code="4749"></div>
+    <h3>關鍵假設與判斷</h3>
+    <div class="asms" data-draw="coasm" data-code="4749"></div>
+  </section>
+
+  <section class="panel" id="table">
+    <div class="panel-head"><h2>估值基準與下一次法說會</h2><span class="meta">股價：Yahoo Finance 日收盤；法說會：公開資訊觀測站</span></div>
+    <div class="tscroll">
+      <table data-source="valuations" data-row-key="code">
+        <thead><tr>
+          <th data-field="company">公司</th>
+          <th class="l" data-field="report">基準報告</th>
+          <th data-field="base_date">報告股價日</th>
+          <th data-field="base_price">當時股價</th>
+          <th data-field="target">目標價</th>
+          <th data-field="close">最新收盤</th>
+          <th data-source="perf" data-field="upside">潛在漲跌幅</th>
+          <th data-source="perf" data-field="since">報告後漲跌</th>
+          <th data-field="irr_note">報告當時 IRR</th>
+          <th class="l" data-field="last_event">最近一場法說</th>
+          <th class="l" data-field="next_event">下一次法說</th>
+        </tr></thead>
+        <tbody data-draw="rows"></tbody>
+      </table>
+    </div>
+  </section>
+</div>
+<script>
+window.vtFmtPct = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + d3.format('.1f')(Math.abs(v) * 100) + '%';
+window.vtChip = (s) => s === '成立' ? 'c-ok' : s === '動搖' ? 'c-warn' : s === '推翻' ? 'c-bad' : 'c-none';
+window.vtSafeUrl = (u) => typeof u === 'string' && /^https?:\/\//.test(u) ? u : null;
+window.vtRow = (id, code) => { const d = dash.data(id); return d.status === 'ok' ? d.data.find((r) => String(r.code) === String(code)) : null; };
+window.vtVar = (el, name) => getComputedStyle(el).getPropertyValue(name).trim();
+
+dash.calc('perf', {
+  title: '價格與目標價的差距',
+  description: '目標價 ÷ 最新收盤 − 1，以及報告後股價漲跌與目標價相對報告當天股價的位置',
+  inputs: ['valuations'],
+  fn: (valuations) => valuations.map((r) => ({
+    code: r.code,
+    company: r.company,
+    upside: +r.target / +r.close - 1,
+    since: +r.close / +r.base_price - 1,
+    target_vs_base: +r.target / +r.base_price - 1
+  }))
+});
+
+dash.calc('status_counts', {
+  title: '假設狀態統計',
+  description: '依建議狀態數假設條數',
+  inputs: ['assumptions'],
+  fn: (assumptions) => ['成立', '動搖', '推翻', '還沒有資料'].map((s) => ({ status: s, count: assumptions.filter((a) => a.status === s).length }))
+});
+
+document.querySelectorAll('.lg .secnav button[data-go]').forEach((b) => {
+  b.addEventListener('click', () => {
+    const t = document.getElementById(b.dataset.go);
+    if (t) t.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: no-preference)').matches ? 'smooth' : 'auto', block: 'start' });
+    document.querySelectorAll('.lg .secnav button').forEach((x) => x.classList.toggle('on', x === b));
+    dash.setLink(b.dataset.go);
+  });
+});
+
+dash.draw('lineSw', (el) => { el.style.background = 'var(--accent)'; });
+dash.draw('asof', (el) => { const v = dash.data('valuations'); el.textContent = v.status === 'ok' && v.data.length ? String(d3.max(v.data, (r) => r.close_date)).replaceAll('-', '/') : '—'; });
+dash.draw('range_lo', (el) => { const p = dash.data('perf'); el.textContent = p.status === 'ok' ? vtFmtPct(d3.min(p.data, (r) => r.since)) : '—'; });
+dash.draw('range_hi', (el) => { const p = dash.data('perf'); el.textContent = p.status === 'ok' ? vtFmtPct(d3.max(p.data, (r) => r.since)) : '—'; });
+dash.draw('judged', (el) => { const c = dash.data('status_counts'); el.textContent = c.status === 'ok' ? String(d3.sum(c.data.filter((r) => r.status !== '還沒有資料'), (r) => r.count)) : '—'; });
+dash.draw('total', (el) => { const a = dash.data('assumptions'); el.textContent = a.status === 'ok' ? String(a.data.length) : '—'; });
+dash.draw('above', (el) => { const p = dash.data('perf'); el.textContent = p.status === 'ok' ? String(p.data.filter((r) => r.upside < 0).length) : '—'; });
+
+dash.draw('upbars', (el) => {
+  const p = dash.data('perf');
+  if (p.status !== 'ok') { el.textContent = p.status === 'error' ? '資料載入失敗' : '—'; return; }
+  el.replaceChildren();
+  const rows = [...p.data].sort((a, b) => b.upside - a.upside);
+  const W = el.clientWidth || 600, rowH = 42, m = { t: 6, r: 64, b: 28, l: 64 };
+  const H = m.t + m.b + rows.length * rowH;
+  const ext = d3.extent(rows, (r) => r.upside);
+  const x = d3.scaleLinear().domain([Math.min(0, ext[0]), Math.max(0, ext[1])]).nice().range([m.l, W - m.r]);
+  const y = d3.scaleBand().domain(rows.map((r) => r.company)).range([m.t, H - m.b]).padding(0.38);
+  const svg = d3.select(el).append('svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', '各公司目標價相對 最新收盤的差距');
+  svg.append('g').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).ticks(Math.max(3, Math.floor(W / 110))).tickSize(-(H - m.t - m.b)).tickFormat((v) => d3.format('.0%')(v)))
+    .call((g) => g.select('.domain').remove())
+    .call((g) => g.selectAll('line').style('stroke', 'var(--line)'))
+    .call((g) => g.selectAll('text').style('fill', 'var(--muted)').style('font-size', '11.5px').style('font-family', 'var(--mono)'));
+  svg.append('line').attr('x1', x(0)).attr('x2', x(0)).attr('y1', m.t).attr('y2', H - m.b).style('stroke', 'var(--muted)');
+  const tip = d3.select(el).append('div').attr('class', 'tip').style('display', 'none');
+  const g = svg.selectAll('g.b').data(rows).join('g').attr('class', 'b');
+  g.append('text').attr('x', 4).attr('y', (r) => y(r.company) + y.bandwidth() / 2).attr('dy', '0.35em').text((r) => r.company).style('fill', 'var(--fg)').style('font-size', '13px').style('font-weight', 600);
+  g.append('rect').attr('x', (r) => x(Math.min(0, r.upside))).attr('width', (r) => Math.max(1, Math.abs(x(r.upside) - x(0)))).attr('y', (r) => y(r.company)).attr('height', y.bandwidth()).attr('rx', 6)
+    .style('fill', (r) => r.upside >= 0 ? 'var(--up)' : 'var(--down)').style('opacity', 0.85)
+    .on('pointermove', (ev, r) => { const [px, py] = d3.pointer(ev, el); tip.style('display', null).text(`${r.company}｜潛在漲跌幅 ${vtFmtPct(r.upside)}｜報告後 ${vtFmtPct(r.since)}`); tip.style('left', Math.max(0, Math.min(px + 12, el.clientWidth - tip.node().offsetWidth)) + 'px').style('top', (py + 14) + 'px'); })
+    .on('pointerleave', () => tip.style('display', 'none'));
+  g.append('text').attr('x', (r) => r.upside >= 0 ? x(r.upside) + 6 : x(r.upside) - 6).attr('text-anchor', (r) => r.upside >= 0 ? 'start' : 'end')
+    .attr('y', (r) => y(r.company) + y.bandwidth() / 2).attr('dy', '0.35em').text((r) => vtFmtPct(r.upside))
+    .style('fill', (r) => r.upside >= 0 ? 'var(--up)' : 'var(--down)').style('font-size', '12.5px').style('font-family', 'var(--mono)').style('font-weight', 600);
+});
+
+dash.draw('coreport', (el) => {
+  const r = vtRow('valuations', el.dataset.code);
+  if (!r) { el.textContent = '—'; return; }
+  el.replaceChildren();
+  const u = vtSafeUrl(r.report_url);
+  if (u) { const a = document.createElement('a'); a.href = u; a.target = '_blank'; a.rel = 'noopener'; a.textContent = r.report; el.append(a); } else el.append(r.report);
+  el.append(` · 報告股價日 ${r.base_date.replaceAll('-', '/')}（${d3.format(',')(r.base_price)}）· ${r.method}` + (r.irr_note ? ` · 報告當時 IRR ${r.irr_note}` : '') + (r.target_note ? ` · ${r.target_note}` : ''));
+});
+dash.draw('cotarget', (el) => { const r = vtRow('valuations', el.dataset.code); el.textContent = r ? d3.format(',')(r.target) : '—'; });
+dash.draw('coclose', (el) => { const r = vtRow('valuations', el.dataset.code); el.textContent = r ? d3.format(',')(r.close) : '—'; });
+dash.draw('cogap', (el) => { const r = vtRow('perf', el.dataset.code); el.textContent = r ? vtFmtPct(r.upside) : '—'; el.classList.toggle('up', !!r && r.upside >= 0); el.classList.toggle('down', !!r && r.upside < 0); });
+dash.draw('cosince', (el) => { const r = vtRow('perf', el.dataset.code); el.textContent = r ? vtFmtPct(r.since) : '—'; el.classList.toggle('up', !!r && r.since >= 0); el.classList.toggle('down', !!r && r.since < 0); });
+
+dash.draw('cochart', (el) => {
+  const P = dash.data('prices'), v = vtRow('valuations', el.dataset.code);
+  if (P.status !== 'ok' || !v) { el.textContent = P.status === 'error' ? '股價資料載入失敗' : '—'; return; }
+  el.replaceChildren();
+  const parse = d3.utcParse('%Y-%m-%d');
+  const s = P.data.filter((r) => String(r.code) === String(el.dataset.code)).map((r) => ({ d: parse(r.date), c: +r.close })).sort((a, b) => a.d - b.d);
+  if (!s.length) { el.textContent = '沒有股價資料'; return; }
+  const target = +v.target, fmt = d3.format(','), fd = d3.utcFormat('%m/%d');
+  const W = el.clientWidth || 600, H = 250, m = { t: 14, r: 100, b: 26, l: 54 };
+  const x = d3.scaleUtc().domain(d3.extent(s, (r) => r.d)).range([m.l, W - m.r]);
+  const lo = Math.min(target, d3.min(s, (r) => r.c)), hi = Math.max(target, d3.max(s, (r) => r.c));
+  const y = d3.scaleLinear().domain([lo - (hi - lo) * 0.1, hi + (hi - lo) * 0.1]).nice().range([H - m.b, m.t]);
+  const svg = d3.select(el).append('svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', `${v.company} 報告日以來每日收盤與目標價`);
+  const gid = 'g' + el.dataset.code;
+  const grad = svg.append('defs').append('linearGradient').attr('id', gid).attr('x1', 0).attr('x2', 0).attr('y1', 0).attr('y2', 1);
+  grad.append('stop').attr('offset', '0%').style('stop-color', 'var(--accent)').style('stop-opacity', 0.22);
+  grad.append('stop').attr('offset', '100%').style('stop-color', 'var(--accent)').style('stop-opacity', 0);
+  const tickN = Math.max(2, Math.min(s.length, Math.floor((W - m.l - m.r) / 70)));
+  svg.append('g').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(4).tickSize(-(W - m.l - m.r)).tickFormat(fmt))
+    .call((g) => g.select('.domain').remove())
+    .call((g) => g.selectAll('line').style('stroke', 'var(--line)'))
+    .call((g) => g.selectAll('text').style('fill', 'var(--muted)').style('font-size', '11.5px').style('font-family', 'var(--mono)'));
+  svg.append('g').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).ticks(tickN).tickSize(0).tickPadding(8).tickFormat(fd))
+    .call((g) => g.select('.domain').style('stroke', 'var(--line)'))
+    .call((g) => g.selectAll('text').style('fill', 'var(--muted)').style('font-size', '11.5px').style('font-family', 'var(--mono)'));
+  svg.append('path').datum(s).attr('d', d3.area().x((r) => x(r.d)).y0(H - m.b).y1((r) => y(r.c))).style('fill', `url(#${gid})`);
+  svg.append('path').datum(s).attr('d', d3.line().x((r) => x(r.d)).y((r) => y(r.c))).style('fill', 'none').style('stroke', 'var(--accent)').style('stroke-width', 2.2).style('stroke-linejoin', 'round');
+  svg.append('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', y(target)).attr('y2', y(target)).style('stroke', 'var(--bench)').style('stroke-width', 2).style('stroke-dasharray', '6 4');
+  svg.append('text').attr('x', W - m.r + 8).attr('y', y(target)).attr('dy', '0.35em').text(`目標 ${fmt(target)}`).style('fill', 'var(--bench)').style('font-size', '12px').style('font-weight', 600).style('font-family', 'var(--mono)');
+  const last = s[s.length - 1], first = s[0];
+  svg.append('circle').attr('cx', x(first.d)).attr('cy', y(first.c)).attr('r', 4).style('fill', 'var(--surface)').style('stroke', 'var(--accent)').style('stroke-width', 2);
+  svg.append('circle').attr('cx', x(last.d)).attr('cy', y(last.c)).attr('r', 4.5).style('fill', 'var(--accent)');
+  svg.append('text').attr('x', W - m.r + 8).attr('y', y(last.c)).attr('dy', '0.35em').text(`收盤 ${fmt(last.c)}`).style('fill', 'var(--fg)').style('font-size', '12px').style('font-family', 'var(--mono)');
+  const gap = target / last.c - 1;
+  const gx = x(last.d) + 4;
+  svg.append('line').attr('x1', gx).attr('x2', gx).attr('y1', y(last.c)).attr('y2', y(target)).style('stroke', gap >= 0 ? 'var(--up)' : 'var(--down)').style('stroke-width', 1.5);
+  svg.append('text').attr('x', gx + 8).attr('y', (y(last.c) + y(target)) / 2).attr('dy', '0.35em').text(vtFmtPct(gap))
+    .style('fill', gap >= 0 ? 'var(--up)' : 'var(--down)').style('font-size', '12.5px').style('font-weight', 700).style('font-family', 'var(--mono)');
+  const tip = d3.select(el).append('div').attr('class', 'tip').style('display', 'none');
+  const dot = svg.append('circle').attr('r', 4).style('fill', 'var(--accent)').style('display', 'none');
+  const bis = d3.bisector((r) => r.d).center;
+  svg.append('rect').attr('x', m.l).attr('y', m.t).attr('width', W - m.l - m.r).attr('height', H - m.t - m.b).style('fill', 'transparent')
+    .on('pointermove', (ev) => {
+      const [px, py] = d3.pointer(ev, el);
+      const r = s[bis(s, x.invert(d3.pointer(ev)[0]))];
+      dot.style('display', null).attr('cx', x(r.d)).attr('cy', y(r.c));
+      tip.style('display', null).text(`${d3.utcFormat('%Y/%m/%d')(r.d)} · 收盤 ${fmt(r.c)} · 潛在漲跌幅 ${vtFmtPct(target / r.c - 1)}`);
+      tip.style('left', Math.max(0, Math.min(px + 12, el.clientWidth - tip.node().offsetWidth)) + 'px').style('top', (py + 14) + 'px');
+    })
+    .on('pointerleave', () => { tip.style('display', 'none'); dot.style('display', 'none'); });
+});
+
+dash.draw('coasm', (el) => {
+  const a = dash.data('assumptions');
+  if (a.status !== 'ok') { el.textContent = a.status === 'error' ? '假設資料載入失敗' : '—'; return; }
+  const list = a.data.filter((r) => String(r.code) === String(el.dataset.code)).sort((x, y) => x.no - y.no);
+  const mk = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  el.replaceChildren(...list.map((r) => {
+    const box = mk('div', 'asm');
+    const row1 = mk('div', 'row1');
+    const t = mk('p', 't', `${r.no}. ${r.assumption}`);
+    t.dataset.source = 'assumptions'; t.dataset.field = 'assumption'; t.dataset.where = 'key=' + encodeURIComponent(r.key);
+    const chip = mk('span', 'chip ' + vtChip(r.status));
+    chip.append(mk('span', 'dot'));
+    const st = mk('span', null, r.status); st.dataset.source = 'assumptions'; st.dataset.field = 'status'; st.dataset.where = 'key=' + encodeURIComponent(r.key);
+    chip.append(st, mk('small', null, '· ' + r.confirmed));
+    row1.append(t, chip);
+    const g2 = mk('div', 'grid2');
+    const c1 = mk('div'); c1.append(mk('div', 'label', '背後的依據'));
+    const ul = mk('ul'); String(r.basis).split(' ｜ ').forEach((s) => ul.append(mk('li', null, s))); c1.append(ul);
+    const c2 = mk('div'); c2.append(mk('div', 'label', `目前證據 · ${r.checked.replaceAll('-', '/')} 查`));
+    const ev = mk('p', null, r.evidence);
+    if (r.evidence_source) {
+      ev.append('（');
+      const u = vtSafeUrl(r.evidence_url);
+      if (u) { const ln = mk('a', null, r.evidence_source); ln.href = u; ln.target = '_blank'; ln.rel = 'noopener'; ev.append(ln); } else ev.append(r.evidence_source);
+      ev.append('）');
+    }
+    c2.append(ev);
+    g2.append(c1, c2);
+    box.append(row1, g2, mk('div', 'nextck', '下次檢查：' + r.next_check));
+    return box;
+  }));
+});
+
+dash.draw('rows', (tb) => {
+  const v = dash.data('valuations'), p = dash.data('perf');
+  if (v.status !== 'ok' || p.status !== 'ok') { tb.replaceChildren(); return; }
+  const pm = new Map(p.data.map((r) => [r.code, r]));
+  const fmt = d3.format(',');
+  tb.replaceChildren(...v.data.map((r) => {
+    const tr = document.createElement('tr'); tr.dataset.key = r.code;
+    const pr = pm.get(r.code) || {};
+    const cell = (txt, cls) => { const td = document.createElement('td'); td.textContent = txt; if (cls) td.className = cls; return td; };
+    const repTd = cell('', 'l');
+    const u = vtSafeUrl(r.report_url);
+    if (u) { const a = document.createElement('a'); a.href = u; a.target = '_blank'; a.rel = 'noopener'; a.textContent = r.report; repTd.append(a); } else repTd.textContent = r.report;
+    tr.append(cell(r.company, 'l'), repTd, cell(r.base_date.replaceAll('-', '/')), cell(fmt(r.base_price)), cell(fmt(r.target)), cell(fmt(r.close)),
+      cell(vtFmtPct(pr.upside), pr.upside >= 0 ? 'up' : 'down'), cell(vtFmtPct(pr.since), pr.since >= 0 ? 'up' : 'down'), cell(r.irr_note, 'l'), cell(r.last_event, 'wrap'), cell(r.next_event, 'wrap'));
+    return tr;
+  }));
+});
+</script>
+
+</div>
+</body></html>

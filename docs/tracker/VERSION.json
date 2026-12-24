@@ -1,0 +1,10 @@
+{
+  "closesOf": "2026-12-24",
+  "pageSha256": "9c219e2a1623ad1db0355ed59313ddcd1c2c7d6c56b31400ae152db2dc04df67",
+  "dataSha256": {
+    "valuations": "4f8897bb32c263b88f54c7410d4769b70487331a898438b441e71eba84f712b3",
+    "assumptions": "d84e26c11b57dc0ca5df35522790976d5a5c11266ae24c3a864fdf1f6f420caf",
+    "prices": "da36cdfe626dd03db4bc742760a266b7c69980a21512a0a83b308c7b03e9a3ef"
+  },
+  "builtAt": "2026-12-24T07:38:17Z"
+}
