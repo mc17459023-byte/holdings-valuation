@@ -719,16 +719,15 @@
 
       <div class="multi-summary-strip" id="fcfSummaryStrip"></div>
 
-      <div class="dual-chart-grid">
-        <div>
-          <div class="sub-chart-title">TTM Free Cash Flow vs. CapEx Across Holdings (US$B)</div>
-          <div class="bar-chart-box"><canvas id="fcfCompareChart"></canvas></div>
-        </div>
-        <div>
-          <div class="sub-chart-title" id="fcfTrendTitle">Quarterly FCF &amp; CapEx Trend</div>
-          <div class="ticker-strip" id="fcfTickerStrip" style="margin-bottom:10px;"></div>
-          <div class="bar-chart-box"><canvas id="fcfTrendChart"></canvas></div>
-        </div>
+      <div style="margin-bottom:22px;">
+        <div class="sub-chart-title">TTM Free Cash Flow vs. CapEx Across Holdings (US$B)</div>
+        <div class="bar-chart-box"><canvas id="fcfCompareChart"></canvas></div>
+      </div>
+
+      <div>
+        <div class="sub-chart-title" id="fcfTrendTitle">Quarterly FCF &amp; CapEx Trend</div>
+        <div class="ticker-strip" id="fcfTickerStrip" style="margin-bottom:10px;"></div>
+        <div class="bar-chart-box"><canvas id="fcfTrendChart"></canvas></div>
       </div>
     </div>
   </div>
@@ -1473,7 +1472,7 @@
       renderTable();
     }
 
-    function makeBarLabelPlugin(formatter) {
+    function makeBarLabelPlugin(formatter, colors) {
       return {
         id: "barValueLabels",
         afterDatasetsDraw(chart) {
@@ -1481,15 +1480,20 @@
           ctx.save();
           ctx.font = "600 11px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
           ctx.textAlign = "center";
-          ctx.textBaseline = "bottom";
           chart.data.datasets.forEach((ds, dsIdx) => {
             const meta = chart.getDatasetMeta(dsIdx);
             if (meta.hidden) return;
             meta.data.forEach((bar, i) => {
               const val = ds.data[i];
               if (val == null) return;
-              ctx.fillStyle = dsIdx === 0 ? "#1e3a8a" : "#92400e";
-              ctx.fillText(formatter(val), bar.x, bar.y - 4);
+              ctx.fillStyle = (colors && colors[dsIdx]) || (dsIdx === 0 ? "#1e3a8a" : "#92400e");
+              if (val < 0) {
+                ctx.textBaseline = "top";
+                ctx.fillText(formatter(val), bar.x, bar.y + 4);
+              } else {
+                ctx.textBaseline = "bottom";
+                ctx.fillText(formatter(val), bar.x, bar.y - 4);
+              }
             });
           });
           ctx.restore();
@@ -1933,15 +1937,24 @@
         data: {
           labels,
           datasets: [
-            { label: "TTM Free Cash Flow", data: fcfs, backgroundColor: "#059669", borderRadius: 6 },
-            { label: "TTM CapEx", data: capexs, backgroundColor: "#dc2626", borderRadius: 6 },
+            { label: "TTM Free Cash Flow", data: fcfs, backgroundColor: "#059669", borderRadius: 6, barPercentage: 0.78, categoryPercentage: 0.72 },
+            { label: "TTM CapEx", data: capexs, backgroundColor: "#dc2626", borderRadius: 6, barPercentage: 0.78, categoryPercentage: 0.72 },
           ],
         },
-        plugins: [makeBarLabelPlugin((v) => `$${Number(v).toFixed(1)}B`)],
+        plugins: [
+          makeBarLabelPlugin(
+            (v) => {
+              const sign = v < 0 ? "-" : "";
+              const abs = Math.abs(Number(v));
+              return `${sign}$${abs >= 10 ? abs.toFixed(0) : abs.toFixed(1)}B`;
+            },
+            ["#065f46", "#991b1b"]
+          ),
+        ],
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          layout: { padding: { top: 22 } },
+          layout: { padding: { top: 24, bottom: 18 } },
           plugins: {
             legend: { position: "top", align: "end", labels: { boxWidth: 12, font: { size: 12 } } },
             tooltip: {
@@ -1954,7 +1967,7 @@
             x: { grid: { display: false } },
             y: {
               grid: { color: "#f1f5f9" },
-              grace: "14%",
+              grace: "16%",
               ticks: { callback: (v) => `$${v}B` },
             },
           },
