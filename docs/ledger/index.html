@@ -69,7 +69,7 @@ td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:right;white-s
 th:first-child,td:first-child{text-align:left}
 td.tk{font-family:var(--f-body)}
 td.tk b{font-family:var(--f-mono);font-weight:500;font-size:14px}
-td.tk small{display:block;color:var(--muted);font-size:12px;max-width:220px;overflow:hidden;text-overflow:ellipsis}
+td.tk small{display:block;color:var(--muted);font-size:12px;max-width:190px;overflow:hidden;text-overflow:ellipsis}
 tr:last-child td{border-bottom:0}
 tfoot td{font-weight:500;border-top:1px solid var(--line)}
 .src{font-size:10.5px;padding:1px 5px;border-radius:4px;background:var(--sunk);color:var(--warn);margin-left:4px;font-family:var(--f-body)}
@@ -259,6 +259,11 @@ th .thb{all:unset;cursor:pointer;font:inherit;color:inherit;letter-spacing:inher
 th .thb:hover{color:var(--fg)}th .thb:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:3px}
 th .thb::after{content:"\2195";opacity:.35;margin-left:4px;font-size:10px}
 th .thb[data-on="1"]{color:var(--fg)}th .thb[data-on="1"]::after{content:"\2193";opacity:1}th .thb[data-on="1"][data-dir="1"]::after{content:"\2191"}
+/* ten columns have to fit the 1180px page and the PDF: tighter cells, and the arrow only shows on the sorted column */
+#holdTable>thead th,#holdTable>tbody>tr:not(.dr)>td,#holdTable>tfoot td{padding-left:7px;padding-right:7px}
+#holdTable>tbody>tr:not(.dr)>td:not(.tk),#holdTable>tfoot td:not(.tk){font-size:13px;letter-spacing:-.02em}
+#holdTable>thead th{letter-spacing:.03em}
+#holdTable>thead .thb:not([data-on="1"])::after{content:none}#holdTable>thead .thb:not([data-on="1"]):hover{text-decoration:underline;text-underline-offset:3px}
 #holdTable tbody tr.hr{cursor:pointer}
 .xp{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:7px}
 .xp:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:4px}
@@ -432,12 +437,12 @@ tr.er>td,tbody tr.er:hover>td{background:var(--accent-soft);text-align:left;whit
     <div class="panel-head"><h2>Holdings</h2><span class="muted" style="font-size:13px" id="holdCount"></span></div>
     <div class="tscroll">
       <table id="holdTable">
-        <thead><tr><th><button type="button" class="thb" data-sk="tk">Stock</button></th><th><button type="button" class="thb" data-sk="sh">Shares</button></th><th><button type="button" class="thb" data-sk="avg">Avg cost</button></th><th><button type="button" class="thb" data-sk="px">Price</button></th><th><button type="button" class="thb" data-sk="day">Day</button></th><th><button type="button" class="thb" data-sk="val">Value</button></th><th><button type="button" class="thb" data-sk="w">Weight</button></th><th><button type="button" class="thb" data-sk="div">Dividends</button></th><th><button type="button" class="thb" data-sk="tr">Total return</button>&nbsp; <button type="button" class="thb" data-sk="trp" aria-label="Total return percent">%</button></th></tr></thead>
+        <thead><tr><th><button type="button" class="thb" data-sk="tk">Stock</button></th><th><button type="button" class="thb" data-sk="sh">Shares</button></th><th><button type="button" class="thb" data-sk="avg">Avg cost</button></th><th><button type="button" class="thb" data-sk="px">Price</button></th><th><button type="button" class="thb" data-sk="day">Day</button></th><th><button type="button" class="thb" data-sk="val">Value</button></th><th><button type="button" class="thb" data-sk="w">Weight</button></th><th><button type="button" class="thb" data-sk="div">Dividends</button></th><th><button type="button" class="thb" data-sk="un">Unrealized</button>&nbsp; <button type="button" class="thb" data-sk="unp" aria-label="Unrealized percent">%</button></th><th><button type="button" class="thb" data-sk="tr">Total return</button>&nbsp; <button type="button" class="thb" data-sk="trp" aria-label="Total return percent">%</button></th></tr></thead>
         <tbody></tbody>
         <tfoot></tfoot>
       </table>
     </div>
-    <span class="muted noprint" style="font-size:12.5px;max-width:90ch" id="holdNote">Press a stock to see its buys, sells and dividends. Press a column title to sort; closed positions always stay below open ones. Total return % is your whole profit (sold shares, shares you still hold and dividends) divided by everything you ever paid to buy that stock.</span>
+    <span class="muted noprint" style="font-size:12.5px;max-width:90ch" id="holdNote">Press a stock to see its buys, sells and dividends. Press a column title to sort; closed positions always stay below open ones. Unrealized is the gain on the shares you still hold, measured against their average cost. Total return % is your whole profit (sold shares, shares you still hold and dividends) divided by everything you ever paid to buy that stock.</span>
     <div class="empty" id="holdEmpty" hidden>
       <b>No holdings yet</b>
       <span>Add your first buy below, or paste your trade history in bulk.</span>
@@ -816,11 +821,12 @@ function render(){
   let pu={};{const k=curCcy;curCcy="USD";try{pu=positions()}catch(_){}curCcy=k}
   for(const r of rows){r.closed=r.shares===0;r.tr=r.val-r.cost+r.realized+r.div;
     /* measured against everything paid to buy it, open or closed: the profit includes past sells, so the base must too */
+    r.un=r.closed?null:r.val-r.cost;r.unp=!r.closed&&r.cost>0?r.un/r.cost:null;
     const base=r.bought;r.trp=base>0?r.tr/base:null;
     r.dayPct=r.pr&&r.pr.prev?(r.price-r.pr.prev)/r.pr.prev:null;
     const u=pu[r.ticker];r.avgU=u&&u.shares?u.cost/u.shares:null}
   live.sort((a,b)=>b.val-a.val);
-  const hv={tk:r=>r.ticker,sh:r=>r.shares,avg:r=>r.avgU,px:r=>r.price,day:r=>r.dayPct,val:r=>r.val,w:r=>r.val,div:r=>r.div,tr:r=>r.tr,trp:r=>r.trp}[SORT.hold.k]||(r=>r.val);
+  const hv={tk:r=>r.ticker,sh:r=>r.shares,avg:r=>r.avgU,px:r=>r.price,day:r=>r.dayPct,val:r=>r.val,w:r=>r.val,div:r=>r.div,un:r=>r.un,unp:r=>r.unp,tr:r=>r.tr,trp:r=>r.trp}[SORT.hold.k]||(r=>r.val);
   const order=[...bySort(live,hv,SORT.hold.d),...bySort(rows.filter(r=>r.closed),SORT.hold.k==="val"||SORT.hold.k==="w"?(r=>r.ticker):hv,SORT.hold.k==="val"||SORT.hold.k==="w"?1:SORT.hold.d)];
   sortHead("#holdTable",SORT.hold);
   const sold={};if(S.open.size)for(const x of closedTrades())sold[x.id]=x;
@@ -836,9 +842,10 @@ function render(){
       <td>${fmt$(r.val)}</td>
       <td>${tVal&&!closed?fmtW(r.val/tVal):""}</td>
       <td>${r.div?fmt$(r.div):""}</td>
+      <td class="${cls(r.un||0)}">${r.un!=null?`${fmtS$(r.un)}<br><span style="font-size:11.5px">${r.unp!=null?fmtPct(r.unp):""}</span>`:""}</td>
       <td class="${cls(r.tr)}">${fmtS$(r.tr)}<br><span style="font-size:11.5px">${r.trp!=null?fmtPct(r.trp):""}</span></td>
-    </tr>`+(op?`<tr class="dr"><td colspan="9">${holdDetail(r,sold)}</td></tr>`:"")}).join("");
-  $("#holdTable tfoot").innerHTML=live.length?`<tr><td class="tk"><b>Total</b></td><td></td><td></td><td></td><td class="${cls(tDay)}">${fmtPct(tPrevVal?tDay/tPrevVal:0)}</td><td>${fmt$(tVal)}</td><td>100%</td><td>${tDiv?fmt$(tDiv):""}</td><td class="${cls(tot)}">${fmtS$(tot)}</td></tr>`:"";
+    </tr>`+(op?`<tr class="dr"><td colspan="10">${holdDetail(r,sold)}</td></tr>`:"")}).join("");
+  $("#holdTable tfoot").innerHTML=live.length?`<tr><td class="tk"><b>Total</b></td><td></td><td></td><td></td><td class="${cls(tDay)}">${fmtPct(tPrevVal?tDay/tPrevVal:0)}</td><td>${fmt$(tVal)}</td><td>100%</td><td>${tDiv?fmt$(tDiv):""}</td><td class="${cls(unreal)}">${fmtS$(unreal)}<br><span style="font-size:11.5px">${tCost?fmtPct(unreal/tCost):""}</span></td><td class="${cls(tot)}">${fmtS$(tot)}</td></tr>`:"";
 
   renderStatus(missing);
   renderDiv(live,tVal);
