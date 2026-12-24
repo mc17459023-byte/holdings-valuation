@@ -33,6 +33,7 @@ def build() -> None:
         "overview": overview,
         "history": history,
         "fundamentals": fundamentals,
+        "revisions": db.get_all_eps_revisions(),
     }
 
     (DOCS_DIR / "data.json").write_text(json.dumps(bundle, separators=(",", ":")), encoding="utf-8")

@@ -268,9 +268,71 @@ def _compute_multi_platform_ntm_eps(
         "ntm_mean": med_mean,
         "ntm_low": med_low,
         "ntm_high": med_high,
-        "fy1_weight": round(m, 2),
+        "fy1_weight": round(m, 4),
         "sources": ", ".join(sources) if sources else "Yahoo/LSEG",
     }
+
+
+def fetch_eps_revisions(
+    ticker: str,
+    t: Optional[yf.Ticker] = None,
+    info: Optional[Dict[str, Any]] = None,
+    fy1_weight: Optional[float] = None,
+    as_of_date: Optional[str] = None,
+) -> Optional[Dict[str, Any]]:
+    """Fetch 7d / 30d / 60d / 90d consensus NTM EPS revisions from Yahoo Finance eps_trend.
+    Holds the current FY1/FY2 weight `m` constant across all 5 horizons so revision % measures
+    pure analyst estimate changes without calendar roll-forward distortion.
+    """
+    ticker = ticker.strip().upper()
+    t = t or yf.Ticker(ticker)
+    info = info if info is not None else (t.info or {})
+    m = fy1_weight if fy1_weight is not None else _ntm_weight_for_fy1(info.get("nextFiscalYearEnd"))
+
+    try:
+        et = t.eps_trend
+    except Exception:
+        et = None
+    if et is None or et.empty:
+        return None
+
+    def _ntm_at(col: str) -> Optional[float]:
+        if col not in et.columns:
+            return None
+        v0 = _safe_float(et.loc["0y", col]) if "0y" in et.index else None
+        v1 = _safe_float(et.loc["+1y", col]) if "+1y" in et.index else None
+        if v0 is not None and v1 is not None:
+            return round(m * v0 + (1.0 - m) * v1, 4)
+        if v1 is not None:
+            return round(v1, 4)
+        return round(v0, 4) if v0 is not None else None
+
+    ntm_cur = _ntm_at("current")
+    ntm_7d = _ntm_at("7daysAgo")
+    ntm_30d = _ntm_at("30daysAgo")
+    ntm_60d = _ntm_at("60daysAgo")
+    ntm_90d = _ntm_at("90daysAgo")
+
+    def _pct(base: Optional[float]) -> Optional[float]:
+        if ntm_cur is not None and base is not None and base > 0:
+            return round(((ntm_cur / base) - 1.0) * 100.0, 2)
+        return None
+
+    row = {
+        "ticker": ticker,
+        "as_of_date": as_of_date or datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+        "ntm_cur": ntm_cur,
+        "ntm_7d": ntm_7d,
+        "ntm_30d": ntm_30d,
+        "ntm_60d": ntm_60d,
+        "ntm_90d": ntm_90d,
+        "rev_7d_pct": _pct(ntm_7d),
+        "rev_30d_pct": _pct(ntm_30d),
+        "rev_60d_pct": _pct(ntm_60d),
+        "rev_90d_pct": _pct(ntm_90d),
+    }
+    db.upsert_eps_revision(row)
+    return row
 
 
 def fetch_snapshot(ticker: str) -> Dict[str, Any]:
@@ -346,6 +408,7 @@ def fetch_snapshot(ticker: str) -> Dict[str, Any]:
     }
 
     db.upsert_daily_valuation(row, preserve_existing_forward=False)
+    fetch_eps_revisions(ticker, t=t, info=info, fy1_weight=mp.get("fy1_weight"), as_of_date=latest_date)
     return {"row": row, "name": long_name}
 
 

@@ -112,6 +112,7 @@ def index():
 def api_overview():
     holdings = db.get_holdings(active_only=True)
     three_yr_start = _start_date_for_range("3Y")
+    revisions_map = db.get_all_eps_revisions()
     enriched = []
 
     for h in holdings:
@@ -163,6 +164,8 @@ def api_overview():
         fpe_conservative = round(px / fe_low, 2) if (px and fe_low and fe_low > 0) else None
         fpe_bull = round(px / fe_high, 2) if (px and fe_high and fe_high > 0) else None
 
+        rev_info = revisions_map.get(sym) or {}
+
         enriched.append(
             {
                 "ticker": sym,
@@ -185,6 +188,11 @@ def api_overview():
                 "forward_eps_high": fe_high,
                 "consensus_sources": snap.get("consensus_sources"),
                 "eps_growth_pct": snap.get("eps_growth_pct"),
+                "eps_rev_7d_pct": rev_info.get("rev_7d_pct"),
+                "eps_rev_30d_pct": rev_info.get("rev_30d_pct"),
+                "eps_rev_60d_pct": rev_info.get("rev_60d_pct"),
+                "eps_rev_90d_pct": rev_info.get("rev_90d_pct"),
+                "eps_revision": rev_info if rev_info else None,
                 "roic_pct": latest_roic,
                 "roe_pct": latest_roe,
                 "roe_roic_multiple": latest_mult,
@@ -208,6 +216,27 @@ def api_overview():
     fwd_ey = round(100.0 / w_fwd_pe, 2) if w_fwd_pe and w_fwd_pe > 0 else None
     total_w = round(sum((h.get("weight") or 0.0) for h in enriched), 1)
 
+    # Compute Portfolio Blended 5-Year Historical P/E Percentile & Median
+    five_yr_start = _start_date_for_range("5Y")
+    p_by_date: Dict[str, Dict[str, float]] = {}
+    for h in holdings:
+        w = h.get("weight") or 0.0
+        if w <= 0:
+            continue
+        for r in db.get_history(h["ticker"], start_date=five_yr_start):
+            tpe = r.get("trailing_pe")
+            if tpe and tpe > 0:
+                b = p_by_date.setdefault(r["date"], {"w": 0.0, "inv": 0.0})
+                b["w"] += w
+                b["inv"] += w / tpe
+    min_cov = total_w * 0.5
+    p_5y_vals = [
+        round(b["w"] / b["inv"], 2)
+        for d, b in sorted(p_by_date.items())
+        if b["w"] >= min_cov and b["inv"] > 0
+    ]
+    p_5y_stats = _compute_pe_stats(p_5y_vals, w_trl_pe)
+
     return jsonify(
         {
             "last_refreshed": db.get_meta("last_refreshed"),
@@ -219,6 +248,9 @@ def api_overview():
                 "weighted_roic_pct": w_roic,
                 "weighted_roe_pct": w_roe,
                 "forward_earnings_yield_pct": fwd_ey,
+                "portfolio_5y_median": p_5y_stats["median"],
+                "portfolio_5y_percentile": p_5y_stats["percentile"],
+                "portfolio_5y_vs_median_pct": p_5y_stats["vs_median_pct"],
                 "total_weight_covered": total_w,
                 "holdings_count": len(enriched),
             },
@@ -295,6 +327,8 @@ def api_history(ticker: str):
     t_pes = [r["trailing_pe"] for r in rows]
     f_pes = [r["forward_pe"] for r in rows]
     prices = [r["price"] for r in rows]
+    t_eps = [r["trailing_eps"] for r in rows]
+    f_eps = [r["forward_eps"] for r in rows]
 
     cur_t = next((v for v in reversed(t_pes) if v is not None), None)
     stats = _compute_pe_stats([v for v in t_pes if v is not None], cur_t)
@@ -309,6 +343,8 @@ def api_history(ticker: str):
             "trailing_pe": t_pes,
             "forward_pe": f_pes,
             "prices": prices,
+            "trailing_eps": t_eps,
+            "forward_eps": f_eps,
             "stats": stats,
         }
     )

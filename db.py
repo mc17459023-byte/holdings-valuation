@@ -89,6 +89,21 @@ def init_db() -> None:
 
             CREATE INDEX IF NOT EXISTS idx_qfin_ticker_date
                 ON quarterly_financials (ticker, fiscal_date);
+
+            CREATE TABLE IF NOT EXISTS eps_revisions (
+                ticker TEXT PRIMARY KEY,
+                as_of_date TEXT,
+                ntm_cur REAL,
+                ntm_7d REAL,
+                ntm_30d REAL,
+                ntm_60d REAL,
+                ntm_90d REAL,
+                rev_7d_pct REAL,
+                rev_30d_pct REAL,
+                rev_60d_pct REAL,
+                rev_90d_pct REAL,
+                updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+            );
             """
         )
 
@@ -410,3 +425,34 @@ def get_quarterly_financials(ticker: str, limit: int = 20) -> List[Dict[str, Any
         ).fetchall()
         # Return chronologically ascending for charting
         return [dict(r) for r in reversed(rows)]
+
+
+def upsert_eps_revision(row: Dict[str, Any]) -> None:
+    with get_conn() as conn:
+        conn.execute(
+            """
+            INSERT OR REPLACE INTO eps_revisions (
+                ticker, as_of_date, ntm_cur, ntm_7d, ntm_30d, ntm_60d, ntm_90d,
+                rev_7d_pct, rev_30d_pct, rev_60d_pct, rev_90d_pct, updated_at
+            ) VALUES (
+                :ticker, :as_of_date, :ntm_cur, :ntm_7d, :ntm_30d, :ntm_60d, :ntm_90d,
+                :rev_7d_pct, :rev_30d_pct, :rev_60d_pct, :rev_90d_pct, CURRENT_TIMESTAMP
+            )
+            """,
+            row,
+        )
+
+
+def get_eps_revision(ticker: str) -> Optional[Dict[str, Any]]:
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT * FROM eps_revisions WHERE ticker = ?",
+            (ticker.upper(),),
+        ).fetchone()
+        return dict(row) if row else None
+
+
+def get_all_eps_revisions() -> Dict[str, Dict[str, Any]]:
+    with get_conn() as conn:
+        rows = conn.execute("SELECT * FROM eps_revisions").fetchall()
+        return {r["ticker"]: dict(r) for r in rows}
