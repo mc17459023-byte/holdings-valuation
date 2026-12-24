@@ -767,24 +767,28 @@
           </div>
           <div class="form-row">
             <label>Weight (%)</label>
-            <input id="newWeight" type="number" step="0.1" placeholder="5.0" />
+            <input id="newWeight" type="number" step="0.1" placeholder="0 (watchlist)" />
           </div>
-          <div class="form-row">
+          <div class="form-row" id="sharesFieldWrap">
             <label>Shares</label>
-            <input id="newShares" type="number" step="0.01" placeholder="10" />
+            <input id="newShares" type="number" step="0.01" placeholder="0" />
           </div>
         </div>
       </div>
-      <div id="cloudManageBox" style="display:none; background:#f8fafc; border:1px solid var(--border); border-radius:12px; padding:12px 14px; font-size:13px;">
-        <strong>Cloud Auto-Fetch (GitHub Actions):</strong> Click below, press <strong>Run workflow</strong>, enter any ticker (e.g. <code>META</code>, <code>AMD</code>), and GitHub's cloud will automatically fetch all 10Y P/E + 5Y Revenue/Margins + ROIC/ROE + FCF/CapEx data and republish this site in ~45 seconds.
+      <div id="cloudTokenBox" style="display:none; background:#f8fafc; border:1px solid var(--border); border-radius:12px; padding:10px 12px; font-size:12px; margin-top:4px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+          <span id="cloudTokenStatus"><strong>One-time Cloud Key:</strong> Needed once to auto-run Add/Remove in-page.</span>
+          <button class="btn-ghost" id="toggleTokenEditBtn" style="display:none;" onclick="toggleCloudTokenInput()">Change</button>
+        </div>
+        <div id="cloudTokenInputWrap" style="margin-top:8px; display:flex; gap:6px;">
+          <input id="cloudTokenInput" type="password" placeholder="Paste GitHub token (ghp_... with repo + workflow)" style="flex:1; border:1px solid var(--border); border-radius:8px; padding:6px 9px; font-size:12px;" />
+          <button class="btn" style="padding:6px 10px; font-size:12px;" onclick="saveCloudToken()">Save Key</button>
+        </div>
       </div>
+      <div id="cloudJobStatus" style="display:none; margin-top:10px; padding:10px 12px; border-radius:10px; background:#eef2ff; color:#1e3a8a; font-size:12.5px; font-weight:500;"></div>
       <div class="modal-actions">
         <button class="btn" onclick="closeModal('holdingsModal')">Close</button>
         <button class="btn btn-primary" id="addTickerBtn" onclick="addTicker()">Add &amp; Fetch All Data</button>
-        <a class="btn btn-primary" id="cloudAddBtn" style="display:none; text-decoration:none;" target="_blank" rel="noopener"
-           href="https://github.com/mc17459023-byte/holdings-valuation/actions/workflows/add-ticker.yml">
-          Add / Remove Ticker in Cloud →
-        </a>
       </div>
     </div>
   </div>
@@ -817,6 +821,8 @@
 
     const LS_CAGR_KEY = "hv_custom_cagr_v1";
     const LS_CSV_KEY = "hv_csv_forward_pe_v1";
+    const LS_GH_TOKEN_KEY = "hv_gh_pat_v1";
+    const GH_REPO = "mc17459023-byte/holdings-valuation";
 
     function getLocalCagrs() {
       try { return JSON.parse(localStorage.getItem(LS_CAGR_KEY) || "{}"); } catch { return {}; }
@@ -2082,22 +2088,128 @@
     function openHoldingsModal() {
       const list = document.getElementById("manageList");
       const isCloud = Boolean(staticBundle);
-      document.getElementById("localManageForm").style.display = isCloud ? "none" : "block";
-      document.getElementById("addTickerBtn").style.display = isCloud ? "none" : "inline-flex";
-      document.getElementById("cloudManageBox").style.display = isCloud ? "block" : "none";
-      document.getElementById("cloudAddBtn").style.display = isCloud ? "inline-flex" : "none";
+      document.getElementById("sharesFieldWrap").style.display = isCloud ? "none" : "block";
+      document.getElementById("cloudTokenBox").style.display = isCloud ? "block" : "none";
+      if (isCloud) renderCloudTokenUI();
 
       list.innerHTML = overviewData.holdings
         .map(
           (h) => `
             <div class="holding-chip">
               <span><strong>${h.ticker}</strong> · ${h.weight.toFixed(1)}%${h.pinned ? " · pinned" : ""}</span>
-              ${isCloud ? "" : `<button class="btn-link-danger" onclick="deleteTicker('${h.ticker}')">Remove</button>`}
+              <button class="btn-link-danger" onclick="deleteTicker('${h.ticker}')">Remove</button>
             </div>
           `
         )
         .join("");
       document.getElementById("holdingsModal").classList.add("open");
+    }
+
+    function renderCloudTokenUI() {
+      const saved = (localStorage.getItem(LS_GH_TOKEN_KEY) || "").trim();
+      const statusEl = document.getElementById("cloudTokenStatus");
+      const inputWrap = document.getElementById("cloudTokenInputWrap");
+      const toggleBtn = document.getElementById("toggleTokenEditBtn");
+      if (saved) {
+        statusEl.innerHTML = `<span style="color:#059669;font-weight:600;">Cloud Key Saved ✓</span> (stored only in your browser)`;
+        inputWrap.style.display = "none";
+        toggleBtn.style.display = "inline-block";
+      } else {
+        statusEl.innerHTML = `<strong>One-time Cloud Key:</strong> Paste a GitHub token (<a href="https://github.com/settings/tokens/new" target="_blank" rel="noopener">create with repo + workflow</a>) once to auto-run Add/Remove in-page.`;
+        inputWrap.style.display = "flex";
+        toggleBtn.style.display = "none";
+      }
+    }
+
+    function toggleCloudTokenInput() {
+      const w = document.getElementById("cloudTokenInputWrap");
+      w.style.display = w.style.display === "none" ? "flex" : "none";
+    }
+
+    function saveCloudToken() {
+      const val = (document.getElementById("cloudTokenInput").value || "").trim().replace(/^Bearer\s+/i, "");
+      if (!val) { showToast("Please paste a GitHub token first"); return; }
+      localStorage.setItem(LS_GH_TOKEN_KEY, val);
+      document.getElementById("cloudTokenInput").value = "";
+      renderCloudTokenUI();
+      showToast("Cloud key saved in browser");
+    }
+
+    async function triggerCloudTickerWorkflow(action, ticker, weight) {
+      const token = (localStorage.getItem(LS_GH_TOKEN_KEY) || "").trim();
+      if (!token) {
+        showToast("Please save your one-time GitHub token below first");
+        document.getElementById("cloudTokenInputWrap").style.display = "flex";
+        return;
+      }
+
+      const statusBox = document.getElementById("cloudJobStatus");
+      statusBox.style.display = "block";
+      statusBox.textContent = `Triggering cloud ${action} for ${ticker}...`;
+
+      const startTime = Date.now() - 5000;
+      const resp = await fetch(
+        `https://api.github.com/repos/${GH_REPO}/actions/workflows/add-ticker.yml/dispatches`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: "application/vnd.github+json",
+            "Content-Type": "application/json",
+            "X-GitHub-Api-Version": "2022-11-28",
+          },
+          body: JSON.stringify({
+            ref: "main",
+            inputs: { action, ticker, weight: String(weight || 0) },
+          }),
+        }
+      );
+
+      if (resp.status !== 204) {
+        const errTxt = await resp.text();
+        statusBox.textContent = `GitHub API error (HTTP ${resp.status}): check that your token has 'repo' and 'workflow' permissions. ${errTxt.slice(0, 120)}`;
+        return;
+      }
+
+      statusBox.textContent = `Cloud job started for ${ticker} (${action}) — fetching all metrics in the background (~45–60s)...`;
+
+      // Poll workflow run status automatically until completed, then refresh dashboard in-place
+      for (let attempt = 0; attempt < 30; attempt++) {
+        await new Promise((r) => setTimeout(r, 5000));
+        try {
+          const r = await fetch(
+            `https://api.github.com/repos/${GH_REPO}/actions/workflows/add-ticker.yml/runs?per_page=1`,
+            { headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" } }
+          );
+          if (!r.ok) continue;
+          const j = await r.json();
+          const run = (j.workflow_runs || [])[0];
+          if (!run) continue;
+          const createdMs = new Date(run.created_at).getTime();
+          if (createdMs < startTime) continue;
+
+          if (run.status === "completed") {
+            if (run.conclusion === "success") {
+              statusBox.textContent = `Data fetched & committed! Waiting ~20s for GitHub Pages to publish, then auto-reloading...`;
+              await new Promise((r) => setTimeout(r, 22000));
+              staticBundle = null;
+              await loadOverview();
+              statusBox.style.display = "none";
+              showToast(`${ticker} ${action === "add" ? "added with all data" : "removed"}!`);
+              openHoldingsModal();
+              return;
+            } else {
+              statusBox.textContent = `Cloud run finished with status: ${run.conclusion}. Check GitHub Actions for details.`;
+              return;
+            }
+          } else {
+            statusBox.textContent = `Cloud job for ${ticker}: ${run.status.replace("_", " ")} (${(attempt + 1) * 5}s)...`;
+          }
+        } catch {
+          // Keep polling on transient network hiccup
+        }
+      }
+      statusBox.textContent = `Still publishing — reload the page in ~30 seconds to see ${ticker}.`;
     }
     function closeModal(id) { document.getElementById(id).classList.remove("open"); }
 
@@ -2152,8 +2264,14 @@
 
       const btn = document.getElementById("addTickerBtn");
       btn.disabled = true;
-      btn.textContent = "Backfilling...";
+      btn.textContent = "Fetching All Data...";
       try {
+        if (staticBundle) {
+          document.getElementById("newTicker").value = "";
+          document.getElementById("newWeight").value = "";
+          await triggerCloudTickerWorkflow("add", ticker, weight);
+          return;
+        }
         await fetch("/api/holdings", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -2162,16 +2280,20 @@
         document.getElementById("newTicker").value = "";
         document.getElementById("newWeight").value = "";
         document.getElementById("newShares").value = "";
-        showToast(`Added ${ticker} & backfilled 5Y history`);
+        showToast(`Added ${ticker} & fetched all metrics`);
         await loadOverview();
         openHoldingsModal();
       } finally {
         btn.disabled = false;
-        btn.textContent = "Add & Backfill";
+        btn.textContent = "Add & Fetch All Data";
       }
     }
 
     async function deleteTicker(ticker) {
+      if (staticBundle) {
+        await triggerCloudTickerWorkflow("remove", ticker, 0);
+        return;
+      }
       await fetch(`/api/holdings/${ticker}`, { method: "DELETE" });
       showToast(`Removed ${ticker}`);
       await loadOverview();
