@@ -1,4 +1,6 @@
 import os
+import re
+import statistics
 import time
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
@@ -8,6 +10,10 @@ import requests
 import yfinance as yf
 
 import db
+
+_BROWSER_HDRS = {
+    "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+}
 
 
 def _safe_float(val: Any) -> Optional[float]:
@@ -74,8 +80,201 @@ def _compute_peg(
     return None, None, eps_growth_pct
 
 
+def _ntm_weight_for_fy1(next_fy_end_ts: Optional[Any], fy1_date_str: Optional[str] = None) -> float:
+    """Return fraction m in [0.0, 1.0] of the current fiscal year (0y / FY1) remaining in the next 12 months.
+    NTM EPS = m * FY1_EPS + (1 - m) * FY2_EPS.
+    Ensures every stock (whether Oct FY-end like AVGO, Jun like MSFT, Jan like NVDA, or Dec like GOOG)
+    uses the exact same 12-month forward window.
+    """
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    fy1_end = None
+    if fy1_date_str:
+        try:
+            fy1_end = datetime.strptime(fy1_date_str[:10], "%Y-%m-%d")
+        except ValueError:
+            fy1_end = None
+    if fy1_end is None and next_fy_end_ts is not None:
+        try:
+            fy1_end = datetime.fromtimestamp(float(next_fy_end_ts), tz=timezone.utc).replace(tzinfo=None)
+        except (TypeError, ValueError, OSError):
+            fy1_end = None
+    if fy1_end is None:
+        return 0.0  # Fallback to FY2 (+1y) if fiscal year end is unknown
+
+    days_left = (fy1_end - now).days
+    # If fy1_end is > 365 days out, roll back 1 year; if already passed, clamp to 0
+    while days_left > 370:
+        days_left -= 365
+    if days_left <= 0:
+        return 0.0
+    return max(0.0, min(1.0, days_left / 365.0))
+
+
+def _fetch_stockanalysis_eps(ticker: str) -> Dict[str, Any]:
+    """Fetch FY1 (avg/low/high + fiscal end date) and FY2 (avg) EPS consensus from StockAnalysis.com (S&P Global)."""
+    out: Dict[str, Any] = {}
+    try:
+        resp = requests.get(
+            f"https://stockanalysis.com/stocks/{ticker.lower()}/forecast/",
+            headers=_BROWSER_HDRS,
+            timeout=10,
+        )
+        if resp.status_code != 200:
+            return out
+        html = resp.text
+        m_fy1 = re.search(
+            r'eps:\{"(\d{4}-\d{2}-\d{2})":\{[^}]*?avg:(-?[\d.]+),low:(-?[\d.]+),high:(-?[\d.]+)\}',
+            html,
+        )
+        if m_fy1:
+            out["fy1_date"] = m_fy1.group(1)
+            out["fy1_avg"] = _safe_float(m_fy1.group(2))
+            out["fy1_low"] = _safe_float(m_fy1.group(3))
+            out["fy1_high"] = _safe_float(m_fy1.group(4))
+        m_next = re.search(r'epsNext:\{last:(-?[\d.]+),this:(-?[\d.]+),growth:(-?[\d.]+)\}', html)
+        if m_next:
+            out["fy2_avg"] = _safe_float(m_next.group(2))
+    except Exception:
+        pass
+    return out
+
+
+def _fetch_zacks_fy1_eps(ticker: str) -> Optional[float]:
+    """Fetch FY1 consensus Mean EPS from Zacks quote feed (last price / pe_f1)."""
+    try:
+        resp = requests.get(
+            f"https://quote-feed.zacks.com/index?t={ticker.upper()}",
+            headers=_BROWSER_HDRS,
+            timeout=10,
+        )
+        if resp.status_code != 200:
+            return None
+        d = resp.json().get(ticker.upper()) or {}
+        pe_f1 = _safe_float(d.get("pe_f1"))
+        last_px = _safe_float(d.get("last"))
+        if pe_f1 and pe_f1 > 0 and last_px and last_px > 0:
+            return last_px / pe_f1
+    except Exception:
+        pass
+    return None
+
+
+def _compute_multi_platform_ntm_eps(
+    ticker: str,
+    t: yf.Ticker,
+    info: Dict[str, Any],
+) -> Dict[str, Any]:
+    """Compute true rolling NTM (Next 12 Months) Forward EPS across multiple independent platforms:
+      1. Yahoo Finance (LSEG / Refinitiv I/B/E/S)
+      2. StockAnalysis.com (S&P Global / Finnhub)
+      3. Zacks Consensus (quote-feed.zacks.com)
+    Returns cross-platform Median of Mean, Median of Low, Median of High, and source list.
+    """
+    sa = _fetch_stockanalysis_eps(ticker)
+    zacks_fy1 = _fetch_zacks_fy1_eps(ticker)
+
+    m = _ntm_weight_for_fy1(info.get("nextFiscalYearEnd"), fy1_date_str=sa.get("fy1_date"))
+
+    yh_0y_avg = yh_0y_low = yh_0y_high = None
+    yh_1y_avg = yh_1y_low = yh_1y_high = None
+    try:
+        ee = t.earnings_estimate
+        if ee is not None and not ee.empty:
+            if "0y" in ee.index:
+                yh_0y_avg = _safe_float(ee.loc["0y", "avg"])
+                yh_0y_low = _safe_float(ee.loc["0y", "low"])
+                yh_0y_high = _safe_float(ee.loc["0y", "high"])
+                # Guard against stale Yahoo low/high (e.g. AVGO 0y low/high from prior fiscal year)
+                if yh_0y_avg and yh_0y_low and yh_0y_low > yh_0y_avg:
+                    yh_0y_low = None
+                if yh_0y_avg and yh_0y_high and yh_0y_high < yh_0y_avg:
+                    yh_0y_high = None
+                if yh_0y_avg and yh_0y_low and yh_0y_high and (yh_0y_high < yh_0y_avg or yh_0y_low < yh_0y_avg * 0.4):
+                    yh_0y_low = yh_0y_high = None
+            if "+1y" in ee.index:
+                yh_1y_avg = _safe_float(ee.loc["+1y", "avg"])
+                yh_1y_low = _safe_float(ee.loc["+1y", "low"])
+                yh_1y_high = _safe_float(ee.loc["+1y", "high"])
+                if yh_1y_avg and yh_1y_low and yh_1y_low > yh_1y_avg:
+                    yh_1y_low = None
+                if yh_1y_avg and yh_1y_high and yh_1y_high < yh_1y_avg:
+                    yh_1y_high = None
+    except Exception:
+        pass
+
+    means: List[float] = []
+    lows: List[float] = []
+    highs: List[float] = []
+    sources: List[str] = []
+
+    # 1. Yahoo Finance (LSEG) NTM
+    if yh_0y_avg is not None and yh_1y_avg is not None:
+        means.append(m * yh_0y_avg + (1.0 - m) * yh_1y_avg)
+        sources.append("Yahoo/LSEG")
+    elif yh_1y_avg is not None:
+        means.append(yh_1y_avg)
+        sources.append("Yahoo/LSEG")
+
+    if yh_0y_low is not None and yh_1y_low is not None:
+        lows.append(m * yh_0y_low + (1.0 - m) * yh_1y_low)
+    elif yh_1y_low is not None and m < 0.25:
+        lows.append(yh_1y_low)
+
+    if yh_0y_high is not None and yh_1y_high is not None:
+        highs.append(m * yh_0y_high + (1.0 - m) * yh_1y_high)
+    elif yh_1y_high is not None and m < 0.25:
+        highs.append(yh_1y_high)
+
+    # Reference USD trading-currency anchor from Yahoo Finance (prevents foreign-currency ADR
+    # contamination like TWD EPS on StockAnalysis for TSM or EUR EPS for ASML)
+    usd_anchor = yh_1y_avg or yh_0y_avg or _safe_float(info.get("forwardEps"))
+
+    def _plausible_usd(val: Optional[float]) -> bool:
+        if val is None or val <= 0:
+            return False
+        if usd_anchor and usd_anchor > 0:
+            return (usd_anchor * 0.35) <= val <= (usd_anchor * 2.5)
+        return True
+
+    # 2. StockAnalysis (S&P Global) NTM
+    sa_fy1 = sa.get("fy1_avg")
+    sa_fy2 = sa.get("fy2_avg") or yh_1y_avg
+    if _plausible_usd(sa_fy1) and _plausible_usd(sa_fy2):
+        means.append(m * sa_fy1 + (1.0 - m) * sa_fy2)
+        sources.append("StockAnalysis/S&P")
+        sa_fy1_low = sa.get("fy1_low")
+        sa_fy1_high = sa.get("fy1_high")
+        if _plausible_usd(sa_fy1_low) and sa_fy1 > 0:
+            fy2_low = yh_1y_low if yh_1y_low is not None else (sa_fy2 * (sa_fy1_low / sa_fy1))
+            lows.append(m * sa_fy1_low + (1.0 - m) * fy2_low)
+        if _plausible_usd(sa_fy1_high) and sa_fy1 > 0:
+            fy2_high = yh_1y_high if yh_1y_high is not None else (sa_fy2 * (sa_fy1_high / sa_fy1))
+            highs.append(m * sa_fy1_high + (1.0 - m) * fy2_high)
+
+    # 3. Zacks Consensus NTM (blend Zacks FY1 with consensus FY2)
+    ref_fy2 = (sa_fy2 if _plausible_usd(sa_fy2) else None) or yh_1y_avg
+    if _plausible_usd(zacks_fy1) and ref_fy2 is not None and m > 0.05:
+        means.append(m * zacks_fy1 + (1.0 - m) * ref_fy2)
+        sources.append("Zacks")
+    elif _plausible_usd(zacks_fy1) and ref_fy2 is None:
+        means.append(zacks_fy1)
+        sources.append("Zacks")
+
+    med_mean = round(statistics.median(means), 4) if means else _safe_float(info.get("forwardEps"))
+    med_low = round(statistics.median(lows), 4) if lows else None
+    med_high = round(statistics.median(highs), 4) if highs else None
+
+    return {
+        "ntm_mean": med_mean,
+        "ntm_low": med_low,
+        "ntm_high": med_high,
+        "fy1_weight": round(m, 2),
+        "sources": ", ".join(sources) if sources else "Yahoo/LSEG",
+    }
+
+
 def fetch_snapshot(ticker: str) -> Dict[str, Any]:
-    """Fetch current valuation snapshot (price, Trailing P/E, Forward P/E, PEG) from Yahoo Finance."""
+    """Fetch current valuation snapshot (price, Non-GAAP Trailing P/E, Multi-Platform NTM Forward P/E, PEG)."""
     ticker = ticker.strip().upper()
     t = yf.Ticker(ticker)
     info = t.info or {}
@@ -97,14 +296,18 @@ def fetch_snapshot(ticker: str) -> Dict[str, Any]:
     )
 
     # Non-GAAP TTM EPS = sum of latest 4 quarterly Reported EPS (Street / Non-GAAP operating basis)
-    # Matches both Forward Consensus EPS (Non-GAAP) and the 5-year historical backfill series.
     q_eps = _extract_quarterly_eps_series(t, ticker=ticker)
     if len(q_eps) >= 4:
         trailing_eps = _safe_float(q_eps.tail(4).sum())
     else:
         trailing_eps = _safe_float(info.get("trailingEps"))
 
-    forward_eps = _safe_float(info.get("forwardEps"))
+    # True rolling NTM (Next 12 Months) Multi-Platform Median EPS (Mean, Low, High)
+    mp = _compute_multi_platform_ntm_eps(ticker, t, info)
+    forward_eps = mp["ntm_mean"]
+    forward_eps_low = mp["ntm_low"]
+    forward_eps_high = mp["ntm_high"]
+    consensus_sources = mp["sources"]
 
     trailing_pe = None
     if price and trailing_eps and trailing_eps > 0:
@@ -130,13 +333,16 @@ def fetch_snapshot(ticker: str) -> Dict[str, Any]:
         "price": round(price, 2) if price is not None else None,
         "trailing_eps": round(trailing_eps, 4) if trailing_eps is not None else None,
         "forward_eps": round(forward_eps, 4) if forward_eps is not None else None,
+        "forward_eps_low": round(forward_eps_low, 4) if forward_eps_low is not None else None,
+        "forward_eps_high": round(forward_eps_high, 4) if forward_eps_high is not None else None,
+        "consensus_sources": consensus_sources,
         "trailing_pe": round(trailing_pe, 2) if trailing_pe is not None and 0 < trailing_pe < 2000 else None,
         "forward_pe": round(forward_pe, 2) if forward_pe is not None and 0 < forward_pe < 2000 else None,
         "peg_ratio": peg_ratio,
         "peg_source": peg_source,
         "eps_growth_pct": eps_growth_pct,
         "market_cap": market_cap,
-        "data_source": "yfinance",
+        "data_source": "multi_platform_ntm",
     }
 
     db.upsert_daily_valuation(row, preserve_existing_forward=False)

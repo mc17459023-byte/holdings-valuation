@@ -44,6 +44,9 @@ def init_db() -> None:
                 price REAL,
                 trailing_eps REAL,
                 forward_eps REAL,
+                forward_eps_low REAL,
+                forward_eps_high REAL,
+                consensus_sources TEXT,
                 trailing_pe REAL,
                 forward_pe REAL,
                 peg_ratio REAL,
@@ -108,6 +111,15 @@ def init_db() -> None:
         ):
             if cname not in qcols:
                 conn.execute(f"ALTER TABLE quarterly_financials ADD COLUMN {cname} REAL")
+
+        dcols = [r[1] for r in conn.execute("PRAGMA table_info(daily_valuations)").fetchall()]
+        for cname, ctype in (
+            ("forward_eps_low", "REAL"),
+            ("forward_eps_high", "REAL"),
+            ("consensus_sources", "TEXT"),
+        ):
+            if cname not in dcols:
+                conn.execute(f"ALTER TABLE daily_valuations ADD COLUMN {cname} {ctype}")
 
         # Seed default holdings if table is empty
         count = conn.execute("SELECT COUNT(*) FROM holdings").fetchone()[0]
@@ -185,16 +197,22 @@ def upsert_daily_valuation(row: Dict[str, Any], preserve_existing_forward: bool 
     When backfilling trailing P/E, preserve_existing_forward=True prevents overwriting
     logged or CSV-imported forward_pe / peg_ratio with NULL.
     """
+    row = dict(row)
+    row.setdefault("forward_eps_low", None)
+    row.setdefault("forward_eps_high", None)
+    row.setdefault("consensus_sources", None)
     with get_conn() as conn:
         if preserve_existing_forward:
             conn.execute(
                 """
                 INSERT INTO daily_valuations (
                     ticker, date, price, trailing_eps, forward_eps,
+                    forward_eps_low, forward_eps_high, consensus_sources,
                     trailing_pe, forward_pe, peg_ratio, peg_source,
                     eps_growth_pct, market_cap, data_source, updated_at
                 ) VALUES (
                     :ticker, :date, :price, :trailing_eps, :forward_eps,
+                    :forward_eps_low, :forward_eps_high, :consensus_sources,
                     :trailing_pe, :forward_pe, :peg_ratio, :peg_source,
                     :eps_growth_pct, :market_cap, :data_source, CURRENT_TIMESTAMP
                 )
@@ -202,6 +220,9 @@ def upsert_daily_valuation(row: Dict[str, Any], preserve_existing_forward: bool 
                     price = COALESCE(excluded.price, daily_valuations.price),
                     trailing_eps = COALESCE(excluded.trailing_eps, daily_valuations.trailing_eps),
                     forward_eps = COALESCE(excluded.forward_eps, daily_valuations.forward_eps),
+                    forward_eps_low = COALESCE(excluded.forward_eps_low, daily_valuations.forward_eps_low),
+                    forward_eps_high = COALESCE(excluded.forward_eps_high, daily_valuations.forward_eps_high),
+                    consensus_sources = COALESCE(excluded.consensus_sources, daily_valuations.consensus_sources),
                     trailing_pe = COALESCE(excluded.trailing_pe, daily_valuations.trailing_pe),
                     forward_pe = COALESCE(excluded.forward_pe, daily_valuations.forward_pe),
                     peg_ratio = COALESCE(excluded.peg_ratio, daily_valuations.peg_ratio),
@@ -221,10 +242,12 @@ def upsert_daily_valuation(row: Dict[str, Any], preserve_existing_forward: bool 
                 """
                 INSERT OR REPLACE INTO daily_valuations (
                     ticker, date, price, trailing_eps, forward_eps,
+                    forward_eps_low, forward_eps_high, consensus_sources,
                     trailing_pe, forward_pe, peg_ratio, peg_source,
                     eps_growth_pct, market_cap, data_source, updated_at
                 ) VALUES (
                     :ticker, :date, :price, :trailing_eps, :forward_eps,
+                    :forward_eps_low, :forward_eps_high, :consensus_sources,
                     :trailing_pe, :forward_pe, :peg_ratio, :peg_source,
                     :eps_growth_pct, :market_cap, :data_source, CURRENT_TIMESTAMP
                 )

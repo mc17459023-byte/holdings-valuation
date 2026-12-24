@@ -157,6 +157,12 @@ def api_overview():
             else None
         )
 
+        px = snap.get("price")
+        fe_low = snap.get("forward_eps_low")
+        fe_high = snap.get("forward_eps_high")
+        fpe_conservative = round(px / fe_low, 2) if (px and fe_low and fe_low > 0) else None
+        fpe_bull = round(px / fe_high, 2) if (px and fe_high and fe_high > 0) else None
+
         enriched.append(
             {
                 "ticker": sym,
@@ -166,13 +172,18 @@ def api_overview():
                 "pinned": h.get("pinned", 0),
                 "custom_cagr_3y": custom_cagr,
                 "date": snap.get("date"),
-                "price": snap.get("price"),
+                "price": px,
                 "trailing_pe": snap.get("trailing_pe"),
                 "forward_pe": fwd_pe,
+                "forward_pe_conservative": fpe_conservative,
+                "forward_pe_bull": fpe_bull,
                 "peg_ratio": eff_peg,
                 "peg_source": eff_peg_source,
                 "trailing_eps": snap.get("trailing_eps"),
                 "forward_eps": snap.get("forward_eps"),
+                "forward_eps_low": fe_low,
+                "forward_eps_high": fe_high,
+                "consensus_sources": snap.get("consensus_sources"),
                 "eps_growth_pct": snap.get("eps_growth_pct"),
                 "roic_pct": latest_roic,
                 "roe_pct": latest_roe,
