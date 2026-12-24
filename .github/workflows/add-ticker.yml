@@ -1,0 +1,65 @@
+name: Add or Remove Ticker (Full Auto-Fetch)
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "Action (add or remove)"
+        required: true
+        default: "add"
+        type: choice
+        options:
+          - add
+          - remove
+      ticker:
+        description: "US Stock Ticker (e.g. META, AMD, AMZN)"
+        required: true
+        type: string
+      weight:
+        description: "Optional portfolio weight % (leave 0 for watchlist)"
+        required: false
+        default: "0"
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  manage-ticker:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Add or remove ticker & fetch all metrics
+        env:
+          ALPHA_VANTAGE_API_KEY: ${{ secrets.ALPHA_VANTAGE_API_KEY }}
+        run: |
+          if [ "${{ inputs.action }}" = "remove" ]; then
+            python fetcher.py --remove "${{ inputs.ticker }}"
+          else
+            python fetcher.py --add "${{ inputs.ticker }}" --weight "${{ inputs.weight }}"
+          fi
+
+      - name: Build static GitHub Pages bundle
+        run: python build_static.py
+
+      - name: Commit & push updated dashboard
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/valuation.db docs/data.json docs/index.html
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: ${{ inputs.action }} ticker ${{ inputs.ticker }}"
+            git push
+          else
+            echo "No changes to commit."
+          fi
