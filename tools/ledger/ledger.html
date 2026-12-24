@@ -437,7 +437,7 @@ tr.er>td,tbody tr.er:hover>td{background:var(--accent-soft);text-align:left;whit
         <tfoot></tfoot>
       </table>
     </div>
-    <span class="muted noprint" style="font-size:12.5px;max-width:90ch" id="holdNote">Press a stock to see its buys, sells and dividends. Press a column title to sort; closed positions always stay below open ones. For a closed position, the return % is measured against everything you paid to buy it.</span>
+    <span class="muted noprint" style="font-size:12.5px;max-width:90ch" id="holdNote">Press a stock to see its buys, sells and dividends. Press a column title to sort; closed positions always stay below open ones. Total return % is your whole profit (sold shares, shares you still hold and dividends) divided by everything you ever paid to buy that stock.</span>
     <div class="empty" id="holdEmpty" hidden>
       <b>No holdings yet</b>
       <span>Add your first buy below, or paste your trade history in bulk.</span>
@@ -815,8 +815,8 @@ function render(){
   $("#holdCount").textContent=live.length?live.length+" open positions"+(rows.length>live.length?", "+(rows.length-live.length)+" closed":""):"";
   let pu={};{const k=curCcy;curCcy="USD";try{pu=positions()}catch(_){}curCcy=k}
   for(const r of rows){r.closed=r.shares===0;r.tr=r.val-r.cost+r.realized+r.div;
-    /* closed: measured against everything paid to buy it (sells must not shrink the base) */
-    const base=r.closed?r.bought:r.cost;r.trp=base>0?r.tr/base:null;
+    /* measured against everything paid to buy it, open or closed: the profit includes past sells, so the base must too */
+    const base=r.bought;r.trp=base>0?r.tr/base:null;
     r.dayPct=r.pr&&r.pr.prev?(r.price-r.pr.prev)/r.pr.prev:null;
     const u=pu[r.ticker];r.avgU=u&&u.shares?u.cost/u.shares:null}
   live.sort((a,b)=>b.val-a.val);
