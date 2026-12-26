@@ -1,13 +1,78 @@
 {
  "rows": [
-  {"code": "3680","company": "家登","report": "家登精密研究報告","report_url": "https://claude.ai/artifact/NHuGXcjSAePkNpaS8yJyFi","base_date": "2026-10-13","base_price": 553,"target": 448.7,"target_note": "","irr_note": "年化約負 15.7%（未含股利）","method": "2027E 本業 EPS × 25.0 倍，加家碩持股、四個催化劑、業外投資","close": 380,"close_date": "2026-12-24","last_event": "2026/10/29 台新 TPEx Corporate Day（新加坡）","next_event": "尚未公告；2026 年的年度法說在 3/12，推論 2027 年 3 月中前後"},
-  {"code": "6953","company": "家碩","report": "家碩科技研究報告","report_url": "https://claude.ai/artifact/MhQ9uqxQML9JGgfDvHpaxA","base_date": "2026-10-06","base_price": 259,"target": 298,"target_note": "","irr_note": "","method": "2027E EPS × 24 倍","close": 182,"close_date": "2026-12-24","last_event": "2026/06/09 元大第二季投資論壇","next_event": "尚未公告"},
-  {"code": "7769","company": "鴻勁","report": "鴻勁3Q26詳盡版","report_url": "https://claude.ai/artifact/VYYQmvEDLGcY1S6DywXxtn","base_date": "2026-11-16","base_price": 3695,"target": 4020,"target_note": "","irr_note": "約 9%","method": "2027E 本業 EPS × 21.4 倍","close": 2450,"close_date": "2026-12-24","last_event": "2026/12/04 中國信託證券 2026 年第四季前瞻論壇","next_event": "尚未公告；2026 年的年度法說在 3/12，推論 2027 年 3 月中前後"},
-  {"code": "6223","company": "旺矽","report": "旺矽三年成長估值","report_url": "https://claude.ai/artifact/2Rus3E3N1AkpN5y5GA7Rum","base_date": "2026-11-16","base_price": 4305,"target": 1675,"target_note": "","irr_note": "負 56.4%","method": "2027E EPS × 16.1 倍（PEG 0.70 × 營業利益 CAGR 22.9%）","close": 2955,"close_date": "2026-12-24","last_event": "2026/12/03 國泰證券第四季論壇","next_event": "尚未公告"},
-  {"code": "4749","company": "新應材","report": "新應材研究","report_url": "https://claude.ai/artifact/PXjGWp7TAqrrZUCKuNVGsL","base_date": "2026-11-25","base_price": 576,"target": 481,"target_note": "","irr_note": "負 13.7%","method": "2027E EPS × 30 倍，加每股淨現金","close": 636,"close_date": "2026-12-24","last_event": "2026/11/24 花旗 Taiwan Corporate Day","next_event": "尚未公告；2026 年的年度法說在 3/12，推論 2027 年 3 月中前後"}
+  {
+   "code": "3680",
+   "company": "家登",
+   "report": "家登精密研究報告",
+   "report_url": "https://claude.ai/artifact/NHuGXcjSAePkNpaS8yJyFi",
+   "base_date": "2026-10-13",
+   "base_price": 553,
+   "target": 448.7,
+   "target_note": "",
+   "irr_note": "年化約負 15.7%（未含股利）",
+   "method": "2027E 本業 EPS × 25.0 倍，加家碩持股、四個催化劑、業外投資",
+   "close": 380,
+   "close_date": "2026-12-24",
+   "last_event": "2026/10/29 台新 TPEx Corporate Day（新加坡）",
+   "next_event": "尚未公告；2026 年的年度法說在 3/12，推論 2027 年 3 月中前後"
+  },
+  {
+   "code": "7769",
+   "company": "鴻勁",
+   "report": "鴻勁3Q26詳盡版",
+   "report_url": "https://claude.ai/artifact/VYYQmvEDLGcY1S6DywXxtn",
+   "base_date": "2026-11-16",
+   "base_price": 3695,
+   "target": 4020,
+   "target_note": "",
+   "irr_note": "約 9%",
+   "method": "2027E 本業 EPS × 21.4 倍",
+   "close": 2450,
+   "close_date": "2026-12-24",
+   "last_event": "2026/12/04 中國信託證券 2026 年第四季前瞻論壇",
+   "next_event": "尚未公告；2026 年的年度法說在 3/12，推論 2027 年 3 月中前後"
+  },
+  {
+   "code": "6223",
+   "company": "旺矽",
+   "report": "旺矽三年成長估值",
+   "report_url": "https://claude.ai/artifact/2Rus3E3N1AkpN5y5GA7Rum",
+   "base_date": "2026-11-16",
+   "base_price": 4305,
+   "target": 1675,
+   "target_note": "",
+   "irr_note": "負 56.4%",
+   "method": "2027E EPS × 16.1 倍（PEG 0.70 × 營業利益 CAGR 22.9%）",
+   "close": 2955,
+   "close_date": "2026-12-24",
+   "last_event": "2026/12/03 國泰證券第四季論壇",
+   "next_event": "尚未公告"
+  },
+  {
+   "code": "4749",
+   "company": "新應材",
+   "report": "新應材研究",
+   "report_url": "https://claude.ai/artifact/PXjGWp7TAqrrZUCKuNVGsL",
+   "base_date": "2026-11-25",
+   "base_price": 576,
+   "target": 481,
+   "target_note": "",
+   "irr_note": "負 13.7%",
+   "method": "2027E EPS × 30 倍，加每股淨現金",
+   "close": 636,
+   "close_date": "2026-12-24",
+   "last_event": "2026/11/24 花旗 Taiwan Corporate Day",
+   "next_event": "尚未公告；2026 年的年度法說在 3/12，推論 2027 年 3 月中前後"
+  }
  ],
  "meta": [
-  {"label": "收盤價來源","value": "Yahoo chart API 日收盤，2026/12/24 自動更新"},
-  {"label": "基準","value": "各報告的目標價與當時股價，原文抄錄"}
+  {
+   "label": "收盤價來源",
+   "value": "Yahoo chart API 日收盤，2026/12/24 自動更新"
+  },
+  {
+   "label": "基準",
+   "value": "各報告的目標價與當時股價，原文抄錄"
+  }
  ]
 }
