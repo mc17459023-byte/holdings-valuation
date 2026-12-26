@@ -87,9 +87,9 @@ try:
 except Exception as e:
     fail(f"a data file is not valid JSON: {e}")
 val, asm, px = d["valuations"].get("rows") or [], d["assumptions"].get("rows") or [], d["prices"].get("rows") or []
-if len(val) < 5 or any(not r.get("target") or not r.get("close") for r in val):
+if not val or any(not r.get("target") or not r.get("close") for r in val):
     fail("valuations look incomplete")
-if len(asm) < 5 or len(px) < 100:
+if not asm or len(px) < 20 * len(val):
     fail("assumptions or prices look incomplete")
 codes = {str(r["code"]) for r in val}
 if not codes <= {str(r["code"]) for r in px}:
